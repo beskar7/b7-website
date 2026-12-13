@@ -36,7 +36,7 @@ jobs:
           path: beskar7
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           # crd-ref-docs loads the API packages, so the toolchain must satisfy
           # the release's go.mod (setup-go sets GOTOOLCHAIN=local).
