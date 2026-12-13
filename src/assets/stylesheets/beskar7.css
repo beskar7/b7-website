@@ -1,0 +1,408 @@
+/* Copyright (c) 2026 beskar7 Contributors
+   SPDX-License-Identifier: Apache-2.0
+
+   Material for MkDocs painted with the beskar7 design system. Every colour here is a
+   token from assets/design/tokens.css (vendored from github.com/beskar7/design);
+   never add a hex value. No shadows, 3px corners, Archivo for prose, DM Mono for
+   what a machine wrote. */
+
+/* Material's palette, mapped onto the tokens ------------------------------- */
+[data-md-color-scheme="default"],
+[data-md-color-scheme="slate"] {
+  --md-default-bg-color: var(--bg);
+  --md-default-fg-color: var(--ink);
+  --md-default-fg-color--light: var(--sub);
+  --md-default-fg-color--lighter: var(--muted);
+  --md-default-fg-color--lightest: var(--line);
+  --md-primary-fg-color: var(--bg);
+  --md-primary-fg-color--light: var(--surface);
+  --md-primary-fg-color--dark: var(--side);
+  --md-primary-bg-color: var(--ink);
+  --md-primary-bg-color--light: var(--sub);
+  --md-accent-fg-color: var(--accent-line);
+  --md-accent-fg-color--transparent: var(--accent-soft);
+  --md-accent-bg-color: var(--on-accent);
+  --md-typeset-color: var(--sub);
+  --md-typeset-a-color: var(--link);
+  --md-typeset-mark-color: var(--accent-soft);
+  --md-typeset-table-color: var(--line);
+  --md-typeset-table-color--light: var(--inner);
+  --md-code-bg-color: var(--inner);
+  --md-code-fg-color: var(--ink);
+  --md-code-hl-color: var(--accent-line);
+  --md-code-hl-color--light: var(--accent-soft);
+  --md-code-hl-comment-color: var(--muted);
+  --md-code-hl-keyword-color: var(--info);
+  --md-code-hl-string-color: var(--ok);
+  --md-code-hl-number-color: var(--danger);
+  --md-code-hl-name-color: var(--ink);
+  --md-code-hl-function-color: var(--link);
+  --md-code-hl-constant-color: var(--info);
+  --md-code-hl-special-color: var(--danger);
+  --md-code-hl-variable-color: var(--sub);
+  --md-code-hl-operator-color: var(--sub);
+  --md-code-hl-punctuation-color: var(--muted);
+  --md-code-hl-generic-color: var(--muted);
+  --md-footer-bg-color: var(--deep);
+  --md-footer-bg-color--dark: var(--deep);
+  --md-footer-fg-color: var(--code-ink);
+  --md-footer-fg-color--light: var(--code-muted);
+  --md-footer-fg-color--lighter: var(--code-muted);
+  --md-shadow-z1: none;
+  --md-shadow-z2: none;
+  --md-shadow-z3: none;
+  --md-admonition-bg-color: var(--surface);
+  --md-admonition-fg-color: var(--sub);
+  --md-text-font: Archivo, "Archivo Fallback", system-ui, sans-serif;
+  --md-code-font: "DM Mono", "DM Mono Fallback", ui-monospace, monospace;
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+.md-typeset code, .md-typeset kbd, .md-typeset pre { font-family: var(--font-mono); }
+
+/* Header and tabs: the canvas, a hairline, the horizontal logo ------------ */
+.md-header {
+  background: var(--bg);
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  box-shadow: none;
+}
+.md-header--shadow { box-shadow: none; }
+.md-header__button.md-logo { padding: 0; margin: 0 var(--space-8); }
+.md-header__button.md-logo img { height: 28px; width: auto; }
+.md-header__title { margin-left: var(--space-16); }
+/* The logo already says beskar7; keep only the page title Material shows on scroll. */
+.md-header__topic:first-child { visibility: hidden; }
+[data-md-color-scheme="default"] .md-logo img.b7-logo--dark,
+[data-md-color-scheme="slate"] .md-logo img.b7-logo--light { display: none; }
+.md-nav__button.md-logo img { height: 28px; width: auto; }
+.md-tabs {
+  background: var(--bg);
+  color: var(--sub);
+  border-bottom: 1px solid var(--line);
+}
+.md-tabs__link {
+  font-size: var(--text-label);
+  font-weight: var(--font-weight-medium);
+  opacity: 1;
+  color: var(--sub);
+}
+.md-tabs__link:hover { color: var(--ink); }
+.md-tabs__item--active .md-tabs__link {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--accent-line);
+}
+.md-tabs__item { height: 2.6rem; }
+.md-tabs__link { margin-top: 0; line-height: 2.6rem; }
+.md-source { color: var(--sub); }
+.md-source:hover { color: var(--ink); }
+.md-search__form { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-base); box-shadow: none; }
+.md-search__form:hover { background: var(--surface); border-color: var(--line-strong); }
+.md-search__input { color: var(--ink); }
+.md-search__input::placeholder, .md-search__icon { color: var(--muted); }
+[data-md-toggle="search"]:checked ~ .md-header .md-search__form { border-radius: var(--radius-base) var(--radius-base) 0 0; }
+.md-search__output { border-radius: 0 0 var(--radius-base) var(--radius-base); }
+.md-search-result mark { color: var(--link); }
+
+/* Lucide icons are stroked; Material fills its own. */
+svg.lucide { fill: none !important; stroke: currentColor; }
+
+/* Navigation ---------------------------------------------------------------- */
+.md-nav { font-size: var(--text-label); }
+.md-nav__title { color: var(--ink); }
+.md-nav__item--section > .md-nav__link {
+  font-family: var(--font-mono);
+  font-size: var(--text-overline);
+  font-weight: var(--text-overline-weight);
+  letter-spacing: var(--text-overline-tracking);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.md-nav__link { color: var(--sub); }
+.md-nav__link:hover, .md-nav__link:focus { color: var(--ink); }
+.md-nav__link--active, .md-nav__link--active:hover { color: var(--ink); font-weight: var(--font-weight-semibold); }
+.md-sidebar--primary .md-nav__link--active {
+  box-shadow: inset 2px 0 0 var(--accent-line);
+  padding-left: var(--space-8);
+  margin-left: calc(-1 * var(--space-8));
+}
+.md-nav--secondary .md-nav__link--active { box-shadow: none; padding-left: 0; margin-left: 0; }
+
+/* Prose --------------------------------------------------------------------- */
+.md-typeset {
+  font-size: var(--text-body);
+  line-height: var(--text-body-line-height);
+}
+.md-typeset h1, .md-typeset h2, .md-typeset h3, .md-typeset h4 { color: var(--ink); }
+.md-typeset h1 {
+  font-size: var(--text-h1);
+  font-weight: var(--text-h1-weight);
+  font-stretch: var(--text-h1-stretch);
+  letter-spacing: var(--text-h1-tracking);
+  line-height: var(--text-h1-line-height);
+  margin-bottom: var(--space-24);
+}
+.md-typeset h2 {
+  font-size: var(--text-h3);
+  font-weight: var(--text-h2-weight);
+  font-stretch: var(--text-h2-stretch);
+  letter-spacing: var(--text-h3-tracking);
+  line-height: var(--text-h3-line-height);
+  margin-top: var(--space-48);
+  padding-top: var(--space-24);
+  border-top: 1px solid var(--line);
+}
+.md-typeset h3 {
+  font-size: var(--text-body-lg);
+  font-weight: var(--text-h3-weight);
+  font-stretch: var(--text-h3-stretch);
+  letter-spacing: var(--text-h3-tracking);
+}
+.md-typeset h4 { font-size: var(--text-body); font-weight: var(--font-weight-semibold); letter-spacing: 0; }
+.md-typeset a { color: var(--link); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 2px; }
+.md-typeset a:hover { color: var(--ink); text-decoration-color: var(--accent-line); }
+.md-typeset .headerlink { text-decoration: none; color: var(--muted); }
+.md-typeset .headerlink:hover, .md-typeset [id]:target .headerlink { color: var(--accent-line); }
+.md-typeset :not(pre) > code {
+  background: var(--raised);
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  font-size: max(0.88em, var(--text-min));
+  padding: 1px 5px;
+  word-break: normal;
+}
+.md-typeset a code { color: var(--link); }
+.md-typeset pre > code { font-size: var(--text-mono); line-height: var(--text-mono-line-height); }
+.md-typeset pre, .md-typeset .highlight, .md-typeset .highlighttable { border-radius: var(--radius-base); }
+.md-typeset .highlight { border: 1px solid var(--line); }
+.md-typeset .highlight pre { margin: 0; }
+.md-typeset .highlight span.filename {
+  background: var(--head);
+  color: var(--sub);
+  font-family: var(--font-mono);
+  font-size: var(--text-min);
+  font-weight: var(--font-weight-medium);
+  border-bottom: 1px solid var(--line);
+}
+.md-clipboard { color: var(--muted); }
+.md-clipboard:hover, .md-clipboard:focus { color: var(--accent-line); }
+.md-typeset hr { border-bottom-color: var(--line); }
+.md-typeset blockquote { border-left: 2px solid var(--line-strong); color: var(--sub); }
+
+/* Tables: a surface with a hairline, a head in head tone, no shadow. */
+.md-typeset table:not([class]) {
+  font-size: var(--text-label);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-base);
+  background: var(--surface);
+  box-shadow: none;
+}
+.md-typeset table:not([class]) th {
+  background: var(--head);
+  color: var(--ink);
+  font-weight: var(--font-weight-semibold);
+  min-width: 0;
+}
+.md-typeset table:not([class]) td { border-top: 1px solid var(--line); vertical-align: top; }
+.md-typeset table:not([class]) tbody tr:hover { background: var(--hover); box-shadow: none; }
+
+/* Admonitions: a plate in the tone of the message, no icon tints beyond it. */
+.md-typeset .admonition, .md-typeset details {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong);
+  border-radius: var(--radius-base);
+  box-shadow: none;
+  font-size: var(--text-label);
+  color: var(--sub);
+}
+.md-typeset .admonition-title, .md-typeset summary {
+  background: transparent !important;
+  color: var(--ink);
+  font-weight: var(--font-weight-semibold);
+  border: 0;
+}
+.md-typeset .admonition-title::before, .md-typeset summary::before { background-color: var(--muted) !important; }
+.md-typeset :is(.note, .info, .abstract, .example, .question) { border-left-color: var(--status-progress); }
+.md-typeset :is(.note, .info, .abstract, .example, .question) > :is(.admonition-title, summary)::before { background-color: var(--info) !important; }
+.md-typeset :is(.tip, .success, .check, .done) { border-left-color: var(--status-ready); }
+.md-typeset :is(.tip, .success, .check, .done) > :is(.admonition-title, summary)::before { background-color: var(--ok) !important; }
+.md-typeset :is(.warning, .caution, .attention) { border-left-color: var(--status-warning); background: var(--warn-bg); }
+.md-typeset :is(.warning, .caution, .attention) > :is(.admonition-title, summary)::before { background-color: var(--ink) !important; }
+.md-typeset :is(.danger, .error, .failure, .bug) { border-left-color: var(--status-error); background: var(--danger-bg); }
+.md-typeset :is(.danger, .error, .failure, .bug) > :is(.admonition-title, summary)::before { background-color: var(--danger) !important; }
+
+/* Content tabs. */
+.md-typeset .tabbed-labels > label { font-size: var(--text-label); color: var(--sub); }
+.md-typeset .tabbed-labels > label:hover { color: var(--ink); }
+.md-typeset .tabbed-set > input:checked + label, .md-typeset .tabbed-labels > label.md-tab--active { color: var(--ink); }
+.md-typeset .tabbed-labels::before { background: var(--accent-line); }
+
+/* Buttons written in Markdown ({ .md-button }) look like b7 buttons. */
+.md-typeset .md-button {
+  border-radius: var(--radius-base);
+  font-size: var(--text-label);
+  font-weight: var(--text-label-weight);
+  padding: var(--space-8) var(--space-16);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  text-decoration: none;
+}
+.md-typeset .md-button:hover, .md-typeset .md-button:focus { background: var(--hover); color: var(--ink); border-color: var(--ink); }
+.md-typeset .md-button--primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.md-typeset .md-button--primary:hover, .md-typeset .md-button--primary:focus { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
+
+:focus-visible { outline-color: var(--accent-line); }
+.md-top { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+.md-top:hover { background: var(--accent); color: var(--on-accent); }
+
+/* Footer: void band, steel ink. */
+.md-footer { background: var(--deep); }
+.md-footer-meta { background: var(--deep); border-top: 1px solid var(--code-bar); }
+.md-footer__link { color: var(--code-ink); }
+.md-copyright { color: var(--code-muted); font-size: var(--text-min); }
+.md-social__link { color: var(--code-muted); }
+.md-social__link:hover { color: var(--forge); }
+.md-footer-meta.md-typeset a { color: var(--code-muted); }
+.md-footer-meta.md-typeset a:hover { color: var(--forge-light); }
+
+/* Announcement bar. */
+.md-banner { background: var(--deep); color: var(--code-ink); font-size: var(--text-label); }
+.md-banner a { color: var(--forge-light); }
+.md-banner a:hover { color: var(--code-ink); }
+.md-banner .b7-banner { display: flex; justify-content: center; gap: var(--space-8); flex-wrap: wrap; }
+.md-banner .b7-banner__tag { font-family: var(--font-mono); font-size: var(--text-min); color: var(--code-muted); text-transform: uppercase; letter-spacing: var(--text-overline-tracking); }
+
+/* The landing page ------------------------------------------------------------
+   One reading width, bands separated by hairlines, no imagery but the mark. */
+.b7-home { background: var(--bg); flex: 1 1 auto; width: 100%; min-width: 0; }
+/* Material centres content in a 61rem grid; the landing page's bands run edge to edge. */
+.md-main__inner:has(> .b7-home) { max-width: none; margin: 0; padding: 0; }
+.b7-home * { box-sizing: border-box; }
+/* Same width and left edge as Material's header grid, so the logo and the hero line up. */
+.b7-home .b7-wrap { max-width: 61rem; margin: 0 auto; padding: 0 1rem; }
+.b7-home a.b7-btn { text-decoration: none; }
+.b7-home a.b7-btn--primary, .b7-home a.b7-btn--primary:hover { color: var(--on-accent); }
+.b7-home a.b7-btn--secondary, .b7-home a.b7-btn--ghost { color: var(--ink); }
+.b7-home p, .b7-home h1, .b7-home h2, .b7-home h3 { margin: 0; }
+.b7-home code {
+  font-family: var(--font-mono);
+  font-size: max(0.92em, var(--text-min));
+  background: var(--raised);
+  color: var(--ink);
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+}
+.b7-actions { display: flex; flex-wrap: wrap; gap: var(--space-12); }
+.b7-stack { display: grid; gap: var(--space-24); align-content: start; }
+
+.b7-hero { padding: var(--space-96) 0 var(--space-64); border-bottom: 1px solid var(--line); }
+.b7-hero__grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--space-64); align-items: center; }
+.b7-hero__copy { display: grid; gap: var(--space-24); }
+.b7-hero__copy .b7-lead { max-width: 34rem; }
+.b7-hero__term { margin: 0; }
+.b7-facts { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-16); margin: 0; padding: 0; list-style: none; font-family: var(--font-mono); font-size: var(--text-min); color: var(--muted); }
+.b7-facts li { margin: 0; }
+.b7-facts li + li::before { content: "·"; margin-right: var(--space-16); color: var(--line-strong); }
+
+.b7-band { padding: var(--space-96) 0; border-bottom: 1px solid var(--line); }
+.b7-band__head { display: grid; gap: var(--space-12); max-width: 44rem; margin-bottom: var(--space-48); }
+.b7-band__head p { color: var(--sub); }
+
+.b7-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; counter-reset: b7-step; }
+.b7-steps li { margin: 0; background: var(--surface); border: 1px solid var(--line); padding: var(--space-24) var(--space-16); display: grid; gap: var(--space-8); align-content: start; grid-template-rows: auto auto 1fr auto; counter-increment: b7-step; }
+.b7-steps li::before { content: "0" counter(b7-step); font-family: var(--font-mono); font-size: var(--text-min); color: var(--muted); }
+.b7-steps li:last-child { border-color: var(--accent-line); }
+.b7-steps h3 { font-size: var(--text-h3); font-weight: var(--text-h3-weight); font-stretch: var(--text-h3-stretch); letter-spacing: var(--text-h3-tracking); line-height: var(--text-h3-line-height); color: var(--ink); }
+.b7-steps p { color: var(--sub); font-size: var(--text-label); }
+.b7-steps .b7-status { margin-top: var(--space-8); }
+
+.b7-grid { display: grid; gap: var(--space-16); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.b7-point { display: grid; gap: var(--space-8); align-content: start; }
+.b7-point p { color: var(--sub); font-size: var(--text-label); }
+
+.b7-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--space-48); align-items: start; }
+.b7-states { padding: 0; overflow: hidden; }
+.b7-states .b7-table { width: 100%; }
+.b7-states .b7-table td:first-child { width: 9.5rem; }
+.b7-checklist { margin: 0; padding-left: 1.2em; display: grid; gap: var(--space-16); color: var(--sub); }
+.b7-checklist li { margin: 0; }
+.b7-checklist strong { color: var(--ink); font-weight: var(--font-weight-semibold); }
+
+/* The status band is void in both themes, like the code blocks. */
+.b7-band--deep { background: var(--deep); border-bottom: 0; }
+.b7-band--deep .b7-overline { color: var(--code-muted); }
+.b7-band--deep .b7-h1 { color: var(--code-ink); }
+.b7-band--deep .b7-lead { color: var(--code-muted); }
+.b7-release { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-12) var(--space-32); font-size: var(--text-label); border: 1px solid var(--code-bar); border-radius: var(--radius-base); padding: var(--space-24); }
+.b7-release dt { color: var(--code-muted); font-family: var(--font-mono); font-size: var(--text-min); text-transform: uppercase; letter-spacing: var(--text-overline-tracking); align-self: center; }
+.b7-release dd { margin: 0; color: var(--code-ink); font-family: var(--font-mono); overflow-wrap: anywhere; }
+.b7-home .b7-release a { color: var(--forge-light); }
+.b7-home .b7-release a:hover { color: var(--code-ink); }
+
+.b7-links { display: grid; gap: var(--space-16); grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.b7-home a.b7-link-card { display: grid; gap: var(--space-4); text-decoration: none; color: var(--ink); }
+.b7-home a.b7-link-card:hover { border-color: var(--accent-line); color: var(--ink); }
+.b7-link-card strong { font-weight: var(--font-weight-semibold); }
+.b7-link-card span { color: var(--sub); font-size: var(--text-label); }
+
+@media (max-width: 960px) {
+  .b7-hero__grid, .b7-split { grid-template-columns: minmax(0, 1fr); gap: var(--space-48); }
+  .b7-steps { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .b7-hero { padding: var(--space-48) 0; }
+  .b7-band { padding: var(--space-64) 0; }
+  .b7-home .b7-display { font-size: var(--text-h1); }
+  .b7-home .b7-h1 { font-size: var(--text-h2); }
+  .b7-release { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .b7-release dd { margin-bottom: var(--space-12); }
+  .md-typeset h1 { font-size: var(--text-h2); }
+  .b7-facts li + li::before { content: none; }
+}
+
+/* Diagrams (tools/build-diagrams.py) ------------------------------------------
+   Inline SVG, so every fill and stroke is a token and follows the theme. The look is
+   the design system's talk-deck diagram: surface boxes, steel strokes, forge only on
+   the one node or wire that matters, zones as tone steps, mono for machine text. */
+.md-typeset .b7-figure { margin: var(--space-24) 0; overflow-x: auto; }
+.b7-dia { display: block; width: 100%; height: auto; min-width: 640px; max-width: 720px; font-family: var(--font-sans); }
+.b7-dia .zone { fill: var(--inner); stroke: var(--line); stroke-width: 1; }
+.b7-dia .node { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.25; }
+.b7-dia .node--accent { stroke: var(--accent-line); stroke-width: 2; }
+.b7-dia .node--deep { fill: var(--code); stroke: var(--line-strong); stroke-width: 1.25; }
+.b7-dia .inner { fill: var(--inner); stroke: var(--line); stroke-width: 1; }
+.b7-dia .node--deep-flat { fill: var(--code); stroke: none; }
+.b7-dia .t-num-deep { font-family: var(--font-mono); font-size: 13px; fill: var(--code-muted); }
+.b7-dia .t-zone-deep { font-family: var(--font-mono); font-size: 13px; font-weight: 500; letter-spacing: 0.08em; fill: var(--code-ink); }
+.b7-dia .pill { fill: var(--raised); stroke: none; }
+.b7-dia .lifeline { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4; fill: none; }
+.b7-dia .wire { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.b7-dia .wire--accent { stroke: var(--accent-line); stroke-width: 2; }
+.b7-dia .head { fill: var(--muted); }
+.b7-dia .head--accent { fill: var(--accent-line); }
+.b7-dia text { font-size: 13px; }
+.b7-dia .t-lbl, .b7-dia .t-lbl-deep { font-size: 15px; font-weight: 620; font-stretch: 108%; letter-spacing: -0.01em; fill: var(--ink); }
+.b7-dia .t-lbl-deep { fill: var(--code-ink); }
+.b7-dia .t-row { font-size: 13px; font-weight: 620; fill: var(--ink); }
+.b7-dia .t-sub { font-size: 13px; fill: var(--sub); }
+.b7-dia .t-sub-sm { font-size: 13px; fill: var(--muted); }
+.b7-dia .t-sub-deep { font-size: 13px; fill: var(--code-muted); }
+.b7-dia .t-mono, .b7-dia .t-num { font-family: var(--font-mono); font-size: 13px; fill: var(--muted); }
+.b7-dia .t-zone { font-family: var(--font-mono); font-size: 13px; font-weight: 500; letter-spacing: 0.08em; fill: var(--muted); }
+.b7-dia .t-state, .b7-dia .t-state-lg { font-family: var(--font-mono); font-size: 13px; fill: var(--ink); }
+.b7-dia .t-state-deep { font-family: var(--font-mono); font-size: 13px; fill: var(--code-ink); }
+.b7-dia .t-state-lg { font-weight: 500; }
+.b7-dia .t-pill { font-size: 13px; fill: var(--ink); }
+/* Wire labels get a halo in the page colour so a line behind them never cuts the text. */
+.b7-dia .t-wire, .b7-dia .t-wire-mono { font-size: 13px; fill: var(--sub); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+.b7-dia .t-wire-mono { font-family: var(--font-mono); }
+.b7-dia .plate--ready { fill: var(--status-ready); }
+.b7-dia .plate--progress { fill: var(--status-progress); }
+.b7-dia .plate--claimed { fill: var(--accent); }
+.b7-dia .plate--idle { fill: var(--status-idle); }
+.b7-dia .plate--error { fill: var(--status-error); }
+.b7-dia .plate--unknown { fill: var(--status-unknown); }

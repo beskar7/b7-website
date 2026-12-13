@@ -1,0 +1,21 @@
+# Copyright (c) 2026 beskar7 Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# Build output
+site/
+.cache/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Checkouts used by the generators (make clone-beskar7, make sync-design)
+/beskar7/
+/design/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+.DS_Store

@@ -1,0 +1,96 @@
+# Copyright (c) 2026 beskar7 Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+name: Build and deploy the website
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the website
+        uses: actions/checkout@v6
+
+      - name: Read the documented beskar7 release
+        id: beskar7
+        run: echo "ref=$(tr -d '[:space:]' < BESKAR7_VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out beskar7 at that release
+        uses: actions/checkout@v6
+        with:
+          repository: beskar7/beskar7
+          ref: ${{ steps.beskar7.outputs.ref }}
+          path: beskar7
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          # crd-ref-docs loads the API packages, so the toolchain must satisfy
+          # the release's go.mod (setup-go sets GOTOOLCHAIN=local).
+          go-version-file: beskar7/go.mod
+          cache: false
+
+      - name: Check the generated CRD reference is current
+        run: |
+          grep -E '^[A-Z_]+=' tools/tool-versions.env >> "$GITHUB_ENV"
+          . tools/tool-versions.env
+          go install "github.com/elastic/crd-ref-docs@${CRD_REF_DOCS_VERSION}"
+          PATH="$(go env GOPATH)/bin:$PATH" tools/gen-crd-docs.sh beskar7
+          git diff --exit-code -- src/docs/reference/crd-reference.md \
+            || { echo "::error::src/docs/reference/crd-reference.md is stale: run 'make generate-crds' and commit it"; exit 1; }
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install MkDocs
+        run: pip install -r requirements.txt
+
+      - name: Check the diagrams are current
+        run: |
+          python3 tools/build-diagrams.py
+          git diff --exit-code -- diagrams/
+
+      - name: Build the site (strict)
+        run: mkdocs build --strict
+
+      - name: Check links and assets
+        run: python3 tools/check-site.py site
+
+      - name: Upload the Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ./site
+
+  deploy:
+    # Only main deploys; pull requests build and check.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

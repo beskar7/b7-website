@@ -1,0 +1,175 @@
+# Copyright (c) 2026 beskar7 Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+site_name: beskar7
+site_description: >-
+  beskar7 is a Cluster API infrastructure provider for bare-metal hosts:
+  Redfish power control, iPXE network boot, hardware inspection and a
+  digest-pinned whole-disk image.
+site_author: beskar7 Contributors
+site_url: https://beskar7.io/
+
+repo_name: beskar7/beskar7
+repo_url: https://github.com/beskar7/beskar7
+# The pages live in this repository, not in repo_url (the project).
+edit_uri: https://github.com/beskar7/b7-website/edit/main/src/
+
+copyright: Copyright &copy; 2024-2026 beskar7 Contributors. Apache License 2.0.
+
+docs_dir: src
+site_dir: site
+
+theme:
+  name: material
+  custom_dir: overrides
+  language: en
+  # Archivo and DM Mono are self-hosted from the design system; no request to Google Fonts.
+  font: false
+  favicon: assets/design/logos/beskar7-mark-color-light.svg
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: lucide/moon
+        name: Dark theme
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: lucide/sun
+        name: Light theme
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - navigation.footer
+    - navigation.tracking
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+    - content.action.edit
+    - content.tabs.link
+    - toc.follow
+
+extra:
+  beskar7_version: v0.15.1
+  inspector_version: v0.7.0
+  contract_version: v4.6
+  generator: false
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/beskar7/beskar7
+      name: beskar7 on GitHub
+
+extra_css:
+  - assets/design/fonts/fonts.css
+  - assets/design/tokens.css
+  - assets/design/components.css
+  - assets/stylesheets/beskar7.css
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      toc_depth: 3
+  - pymdownx.betterem
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.mark
+  - pymdownx.smartsymbols
+  # Diagrams are inline SVG from tools/build-diagrams.py: --8<-- "<name>.svg"
+  - pymdownx.snippets:
+      base_path: [diagrams]
+      check_paths: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+plugins:
+  - search:
+      lang: en
+  - minify:
+      minify_html: true
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: info
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: info
+    unrecognized_links: warn
+
+nav:
+  - Home: index.md
+  - Get started:
+      - docs/index.md
+      - Concepts: docs/introduction.md
+      - Installation: docs/installation.md
+      - Quick start: docs/quick-start.md
+      - Upgrading: docs/upgrading.md
+  - Guides:
+      - Boot infrastructure:
+          - iPXE setup: docs/ipxe-setup.md
+          - Building a target image: docs/building-images.md
+          - Hardware compatibility: docs/hardware-compatibility.md
+      - Operating:
+          - Advanced usage: docs/advanced-usage.md
+          - State management: docs/state-management.md
+          - Deployment best practices: docs/deployment-best-practices.md
+          - Resource planning: docs/resource-planning.md
+          - Troubleshooting: docs/troubleshooting.md
+  - Reference:
+      - Architecture: docs/architecture.md
+      - API reference: docs/api-reference.md
+      - Resources:
+          - PhysicalHost: docs/physicalhost.md
+          - PhysicalHostPool: docs/physicalhostpool.md
+          - Beskar7Machine: docs/beskar7machine.md
+          - Beskar7MachineTemplate: docs/beskar7machinetemplate.md
+          - Beskar7Cluster: docs/beskar7cluster.md
+          - Beskar7ClusterTemplate: docs/beskar7clustertemplate.md
+      - Inspector contract: docs/inspector-contract.md
+      - Metrics: docs/metrics.md
+      - Generated CRD reference: docs/reference/crd-reference.md
+  - Security:
+      - docs/security/index.md
+      - Configuration: docs/security/configuration.md
+      - RBAC hardening: docs/security/rbac-hardening.md
+      - Troubleshooting: docs/security/troubleshooting.md
+  - Develop:
+      - Development setup: docs/development-setup.md
+      - Smoke testing: docs/smoke-testing.md
+      - CI/CD and testing: docs/ci-cd-and-testing.md
+  - Community: community.md

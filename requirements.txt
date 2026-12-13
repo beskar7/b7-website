@@ -1,0 +1,9 @@
+# Copyright (c) 2026 beskar7 Contributors
+# SPDX-License-Identifier: Apache-2.0
+# Pinned so a local build and the Pages build render the same site.
+mkdocs==1.6.1
+mkdocs-material==9.8.2
+mkdocs-minify-plugin==0.8.0
+mkdocs-redirects==1.2.3
+pymdown-extensions==13.1.2
+Markdown==3.11.4

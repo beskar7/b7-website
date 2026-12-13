@@ -1,0 +1,26 @@
+# Copyright (c) 2026 beskar7 Contributors
+# SPDX-License-Identifier: Apache-2.0
+processor:
+  ignoreFields:
+    - TypeMeta
+    - ObjectMeta
+    - ListMeta
+  # Webhooks are a separate package; the reference covers the CRD types.
+  ignoreTypes:
+    - "List$"
+render:
+  kubernetesVersion: "1.31"
+  # Cluster API types the beskar7 types embed; link them to their Go docs.
+  knownTypes:
+    - name: APIEndpoint
+      package: sigs.k8s.io/cluster-api/api/core/v1beta2
+      link: https://pkg.go.dev/sigs.k8s.io/cluster-api/api/core/v1beta2#APIEndpoint
+    - name: ObjectMeta
+      package: sigs.k8s.io/cluster-api/api/core/v1beta2
+      link: https://pkg.go.dev/sigs.k8s.io/cluster-api/api/core/v1beta2#ObjectMeta
+    - name: MachineAddress
+      package: sigs.k8s.io/cluster-api/api/core/v1beta2
+      link: https://pkg.go.dev/sigs.k8s.io/cluster-api/api/core/v1beta2#MachineAddress
+    - name: FailureDomain
+      package: sigs.k8s.io/cluster-api/api/core/v1beta2
+      link: https://pkg.go.dev/sigs.k8s.io/cluster-api/api/core/v1beta2#FailureDomain

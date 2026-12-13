@@ -1,0 +1,24 @@
+{#- Site-wide additions to Material's base template. -#}
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {%- set title = config.site_name if (not page or page.is_homepage) else (page.title ~ " · " ~ config.site_name) %}
+  <meta name="theme-color" content="#02030F">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:title" content="{{ title }}">
+  <meta property="og:description" content="{{ (page and page.meta.description) or config.site_description }}">
+  {%- if page and page.canonical_url %}
+  <meta property="og:url" content="{{ page.canonical_url }}">
+  {%- endif %}
+  <meta property="og:image" content="{{ config.site_url }}assets/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+{% endblock %}
+
+{% block announce %}
+  <div class="b7-banner">
+    <span class="b7-banner__tag">Release</span>
+    <span>beskar7 {{ config.extra.beskar7_version }} is out.</span>
+    <a href="https://github.com/beskar7/beskar7/releases/tag/{{ config.extra.beskar7_version }}">Read the release notes</a>
+  </div>
+{% endblock %}

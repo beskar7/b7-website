@@ -1,0 +1,249 @@
+{#- The landing page. src/index.md selects it (template: home.html); every fact on it is
+    checked against the beskar7 release in BESKAR7_VERSION, like the docs. -#}
+{% extends "main.html" %}
+{% set v = config.extra.beskar7_version %}
+
+{% block site_nav %}{% endblock %}
+
+{% block container %}
+<div class="b7 b7-home">
+
+  <section class="b7-hero">
+    <div class="b7-wrap b7-hero__grid">
+      <div class="b7-hero__copy">
+        <span class="b7-overline">Cluster API infrastructure provider · {{ v }}</span>
+        <h1 class="b7-display">Bare-metal hosts as Cluster&nbsp;API machines</h1>
+        <p class="b7-lead">beskar7 powers a server on over Redfish, network-boots an inspector with iPXE, checks the hardware it reports and writes a digest-verified disk image. The host joins your cluster as a Machine.</p>
+        <div class="b7-actions">
+          <a class="b7-btn b7-btn--primary b7-btn--lg" href="{{ 'docs/quick-start/' | url }}">Get started</a>
+          <a class="b7-btn b7-btn--secondary b7-btn--lg" href="{{ 'docs/' | url }}">Read the docs</a>
+          <a class="b7-btn b7-btn--ghost b7-btn--lg" href="https://github.com/beskar7/beskar7">GitHub</a>
+        </div>
+        <ul class="b7-facts" aria-label="Facts">
+          <li>Apache-2.0</li>
+          <li>Any Redfish BMC</li>
+          <li>infrastructure.cluster.x-k8s.io/v1beta2</li>
+        </ul>
+      </div>
+      <figure class="b7-terminal b7-hero__term" aria-label="Terminal: a PhysicalHost moving from no state to Ready">
+        <div class="b7-terminal__bar">capi-system · kubectl</div>
+<pre><span class="b7-prompt">$ </span>kubectl apply -f r12-04.yaml
+physicalhost.infrastructure.cluster.x-k8s.io/r12-04 created
+<span class="b7-prompt">$ </span>kubectl get ph r12-04 -w \
+    -o custom-columns=NAME:.metadata.name,STATE:.status.state
+NAME     STATE
+r12-04   &lt;none&gt;
+r12-04   Available
+<span class="b7-comment"># a Beskar7Machine claims the host</span>
+r12-04   InUse
+r12-04   Inspecting
+r12-04   Deploying
+r12-04   Ready</pre>
+      </figure>
+    </div>
+  </section>
+
+  <section class="b7-band" id="how-it-works" aria-labelledby="how-h">
+    <div class="b7-wrap">
+      <header class="b7-band__head">
+        <span class="b7-overline">How it works</span>
+        <h2 class="b7-h1" id="how-h">Five steps, one code path</h2>
+        <p>beskar7 asks the BMC for the two things every Redfish implementation supports: power and a one-time network boot. Everything else runs on the host, in the inspector.</p>
+      </header>
+      <ol class="b7-steps">
+        <li>
+          <h3>Redfish</h3>
+          <p>A Beskar7Machine claims an Available PhysicalHost, sets a one-time PXE boot and powers it on.</p>
+          <span class="b7-status b7-tone-claimed">InUse</span>
+        </li>
+        <li>
+          <h3>iPXE</h3>
+          <p>The host boots the beskar7-inspector kernel and initrd from your boot server over the network.</p>
+          <span class="b7-status b7-tone-progress">Inspecting</span>
+        </li>
+        <li>
+          <h3>Inspect</h3>
+          <p>The inspector reports CPUs, memory, disks and NICs. The controller checks them against hardwareRequirements.</p>
+          <span class="b7-status b7-tone-progress">Inspecting</span>
+        </li>
+        <li>
+          <h3>Image write</h3>
+          <p>The inspector streams the whole-disk image, verifies it against targetImageDigest and writes the target disk.</p>
+          <span class="b7-status b7-tone-progress">Deploying</span>
+        </li>
+        <li>
+          <h3>Ready</h3>
+          <p>The host boots its OS and reports back. beskar7 sets the providerID <code>b7://&lt;namespace&gt;/&lt;host&gt;</code> and the Machine joins.</p>
+          <span class="b7-status b7-tone-ready">Ready</span>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="b7-band" id="features" aria-labelledby="feat-h">
+    <div class="b7-wrap">
+      <header class="b7-band__head">
+        <span class="b7-overline">What you get</span>
+        <h2 class="b7-h1" id="feat-h">Built for operators who run racks</h2>
+        <p>No vendor plug-ins and no agent on the BMC. One provider for every Redfish server in the fleet.</p>
+      </header>
+      <div class="b7-grid">
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">One Redfish code path</h3>
+          <p>Power state, a one-time PXE boot source, system information and NIC enumeration. No vendor extensions, so no vendor-specific code to break.</p>
+        </article>
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">Digest-pinned images</h3>
+          <p>Every Beskar7Machine names the SHA-256 of its whole-disk image, inline or from a checksum file over HTTPS. On a mismatch the inspector stops before it injects bootstrap data or reboots.</p>
+        </article>
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">The hardware you asked for</h3>
+          <p>hardwareRequirements sets minimum cores, memory and disk. A host that reports less stops the run with HardwareRequirementsNotMet; with matchAt: Claim, only hosts already inspected to match are claimed.</p>
+        </article>
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">Wiped on release</h3>
+          <p>With spec.cleaning.mode: Metadata, a released host boots the inspector in clean mode and loses its partition tables and filesystem signatures before it is Available again.</p>
+        </article>
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">Hosts shared across namespaces</h3>
+          <p>A cluster-scoped PhysicalHostPool lends hosts from an admin namespace to the namespaces it grants. Off by default; start the manager with --enable-host-pools.</p>
+        </article>
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">Callbacks that prove who called</h3>
+          <p>Each host gets its own bearer token, and every annotation that drives state carries an HMAC bound to it. BMC credentials go only to the addresses their Secret allows.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="b7-band" id="lifecycle" aria-labelledby="life-h">
+    <div class="b7-wrap b7-split">
+      <div class="b7-stack">
+        <span class="b7-overline">One host, one lifecycle</span>
+        <h2 class="b7-h1" id="life-h">States you can read at a glance</h2>
+        <p class="b7-lead">A PhysicalHost reports one state, written the way the API writes it. A failed run ends in a condition with a reason, not in an endless retry.</p>
+        <div class="b7-actions">
+          <a class="b7-btn b7-btn--secondary" href="{{ 'docs/state-management/' | url }}">State management</a>
+        </div>
+      </div>
+      <div class="b7-card b7-states">
+        <table class="b7-table">
+          <thead><tr><th scope="col">State</th><th scope="col">What the host is doing</th></tr></thead>
+          <tbody>
+            <tr><td><span class="b7-status b7-tone-unknown">&lt;none&gt;</span></td><td>New; the controller has not reached the BMC yet.</td></tr>
+            <tr><td><span class="b7-status b7-tone-idle">Available</span></td><td>Reachable and waiting for a claim.</td></tr>
+            <tr><td><span class="b7-status b7-tone-claimed">InUse</span></td><td>Claimed by a Beskar7Machine.</td></tr>
+            <tr><td><span class="b7-status b7-tone-progress">Inspecting</span></td><td>Running the inspector and reporting its hardware.</td></tr>
+            <tr><td><span class="b7-status b7-tone-progress">Deploying</span></td><td>Writing and verifying the OS image.</td></tr>
+            <tr><td><span class="b7-status b7-tone-ready">Ready</span></td><td>Booted into its OS; the Machine is provisioned.</td></tr>
+            <tr><td><span class="b7-status b7-tone-progress">Cleaning</span></td><td>Released, wiping its disks before it is Available again.</td></tr>
+            <tr><td><span class="b7-status b7-tone-error">Error</span></td><td>A run failed; the message says why.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="b7-band" id="cluster-api" aria-labelledby="capi-h">
+    <div class="b7-wrap">
+      <header class="b7-band__head">
+        <span class="b7-overline">Cluster API conformance</span>
+        <h2 class="b7-h1" id="capi-h">Behaves like every other provider</h2>
+        <p>beskar7 follows the Cluster API v1beta2 provider contract, so clusterctl, ClusterClass and the control-plane providers work with it unchanged.</p>
+      </header>
+      <div class="b7-grid">
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">Pause and move</h3>
+          <p>Honours Cluster.spec.paused and the cluster.x-k8s.io/paused annotation. Every owned object carries the cluster-name label, so clusterctl move takes hosts and machines along.</p>
+        </article>
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">Bootstrap data</h3>
+          <p>Reads the Machine's bootstrap Secret and serves it to the inspector over an authenticated callback. A missing Secret is a terminal BootstrapDataUnavailable failure, not an endless retry.</p>
+        </article>
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">Provisioned, then Ready</h3>
+          <p>Sets status.initialization.provisioned and the providerID only once the host has booted its OS, never at claim.</p>
+        </article>
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">Failure domains</h3>
+          <p>Beskar7Cluster publishes zones from the topology.kubernetes.io/zone label on hosts. A claim never reaches outside the Machine's failure domain.</p>
+        </article>
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">Terminal failures are conditions</h3>
+          <p>A failed run sets InfrastructureReady=False with the reason, which Cluster API mirrors into the Machine.</p>
+        </article>
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">Templates and ClusterClass</h3>
+          <p>Beskar7MachineTemplate and Beskar7ClusterTemplate let KubeadmControlPlane, MachineDeployments and topology-managed clusters stamp out machines.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="b7-band" id="install" aria-labelledby="install-h">
+    <div class="b7-wrap b7-split">
+      <div class="b7-stack">
+        <span class="b7-overline">Get started</span>
+        <h2 class="b7-h1" id="install-h">Install on your management cluster</h2>
+        <ol class="b7-checklist">
+          <li><strong>Prepare the network.</strong> DHCP and iPXE on the provisioning network, and an HTTP server for the inspector and your OS image.</li>
+          <li><strong>Install the controller.</strong> With Helm, clusterctl or the release manifest, next to Cluster API v1.11 or later and cert-manager.</li>
+          <li><strong>Enrol hosts.</strong> One PhysicalHost per server, with its BMC address and a credentials Secret.</li>
+          <li><strong>Create a cluster.</strong> Point a Beskar7MachineTemplate at the inspector and a digest-pinned image.</li>
+        </ol>
+        <div class="b7-actions">
+          <a class="b7-btn b7-btn--primary" href="{{ 'docs/installation/' | url }}">Installation guide</a>
+          <a class="b7-btn b7-btn--secondary" href="{{ 'docs/ipxe-setup/' | url }}">iPXE setup</a>
+        </div>
+      </div>
+      <div class="b7-stack">
+        <div class="b7-terminal">
+          <div class="b7-terminal__bar">Helm</div>
+<pre><span class="b7-prompt">$ </span>helm repo add beskar7 https://beskar7.github.io/beskar7
+<span class="b7-prompt">$ </span>helm install beskar7 beskar7/beskar7 \
+    --namespace capb7-system --create-namespace</pre>
+        </div>
+        <div class="b7-terminal">
+          <div class="b7-terminal__bar">clusterctl · after declaring the provider in ~/.cluster-api/clusterctl.yaml</div>
+<pre><span class="b7-prompt">$ </span>clusterctl init --infrastructure beskar7
+<span class="b7-prompt">$ </span>kubectl get pods -n capb7-system</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="b7-band b7-band--deep" id="status" aria-labelledby="status-h">
+    <div class="b7-wrap b7-split">
+      <div class="b7-stack">
+        <span class="b7-overline">Where it stands</span>
+        <h2 class="b7-h1" id="status-h">Pre-1.0, and plain about it</h2>
+        <p class="b7-lead">The v1beta2 API evolves additive-only. beskar7 has been validated against emulated BMCs and the DMTF Redfish mockup; no physical vendor BMC has been validated by the project yet. Pilot on your hardware before you commit a fleet.</p>
+      </div>
+      <dl class="b7-kv b7-release">
+        <dt>Controller</dt><dd><a href="https://github.com/beskar7/beskar7/releases/tag/{{ v }}">{{ v }}</a></dd>
+        <dt>Inspector</dt><dd><a href="https://github.com/beskar7/beskar7-inspector/releases/tag/{{ config.extra.inspector_version }}">{{ config.extra.inspector_version }}</a></dd>
+        <dt>Inspector contract</dt><dd>{{ config.extra.contract_version }}</dd>
+        <dt>API</dt><dd>infrastructure.cluster.x-k8s.io/v1beta2</dd>
+        <dt>Cluster API</dt><dd>v1.11 or later</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="b7-band" id="community" aria-labelledby="comm-h">
+    <div class="b7-wrap">
+      <header class="b7-band__head">
+        <span class="b7-overline">Community</span>
+        <h2 class="b7-h1" id="comm-h">Built in the open</h2>
+        <p>beskar7 is Apache-2.0 and maintained by people who run it. Bring a BMC we have not seen, a bug or a pull request.</p>
+      </header>
+      <div class="b7-links">
+        <a class="b7-card b7-link-card" href="https://github.com/beskar7/beskar7"><strong>Source</strong><span>beskar7/beskar7 on GitHub</span></a>
+        <a class="b7-card b7-link-card" href="https://github.com/beskar7/beskar7-inspector"><strong>Inspector</strong><span>The boot image hosts run during provisioning</span></a>
+        <a class="b7-card b7-link-card" href="https://github.com/beskar7/beskar7/issues"><strong>Issues</strong><span>Report a bug or a BMC that misbehaves</span></a>
+        <a class="b7-card b7-link-card" href="{{ 'community/' | url }}"><strong>Community meeting</strong><span>Planning and community, open to everyone</span></a>
+      </div>
+    </div>
+  </section>
+
+</div>
+{% endblock %}
