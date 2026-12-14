@@ -26,7 +26,15 @@ The BMC user needs the privileges to read the system, change its power state and
 
 ## What has been validated
 
-beskar7 has no code that branches on the BMC vendor. No physical vendor BMC has been validated, and the project lists no vendor or model as tested. The Redfish side is tested against:
+beskar7 has no code that branches on the BMC vendor, so any BMC that implements the operations above to spec should work. The table lists only hardware where a full run passed: claim, PXE boot, inspection, whole-disk write, node `Ready`, and release (wipe and power off).
+
+| Server | BMC (firmware) | Boot (BIOS) | Boot NIC | Disk | beskar7 | Inspector |
+|---|---|---|---|---|---|---|
+| Gigabyte MC13-LE1-000, AMD Ryzen 5 7600X | AMI MegaRAC SP-X (`13.06.16`) | UEFI, AMI Aptio (`R14`), one-time PXE override | Intel X710 10GBASE-T (`i40e`) | NVMe | `v0.15.1` | `v0.7.0` |
+
+Redfish virtual media was not tested on this hardware.
+
+Besides that hardware, the Redfish side is tested against:
 
 - A stateful fake (`internal/redfishmock`) that emulates Dell, HPE, Lenovo, Supermicro and generic service roots. It drives the claim, power, boot-override and release tests.
 - The DMTF reference mockup `public-rackmount1`, walked by the real client to catch parsing regressions.
@@ -69,7 +77,7 @@ The authoritative list is the inspector's [`modules.list`](https://github.com/be
 
 SATA, SAS and RAID volumes all appear through `sd_mod`, which ships too. Drivers that need device firmware get it from the image.
 
-The inspector has only been boot-tested on QEMU's emulated hardware: NVMe, AHCI, PIIX, PVSCSI and MegaRAID controllers, and igb, e1000e, e1000, vmxnet3 and virtio NICs. The other drivers are the kernel's upstream drivers and have not been validated on physical hardware, and neither has firmware loading on a real card.
+The inspector has been boot-tested on QEMU's emulated hardware: NVMe, AHCI, PIIX, PVSCSI and MegaRAID controllers, and igb, e1000e, e1000, vmxnet3 and virtio NICs. On physical hardware, only `i40e` (Intel X710) and NVMe have run, on the host in [What has been validated](#what-has-been-validated). The other drivers are the kernel's upstream drivers and have not been validated on physical hardware, and neither has firmware loading on a real card.
 
 To check a host before you enroll it, boot any Linux live image and run `lspci -k`. The `Kernel driver in use` line under the NIC and the storage controller should name a driver from the table.
 
