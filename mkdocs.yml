@@ -172,3 +172,4 @@ nav:
       - Smoke testing: docs/smoke-testing.md
       - CI/CD and testing: docs/ci-cd-and-testing.md
   - Community: community.md
+  - Adopters: adopters.md

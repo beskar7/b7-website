@@ -406,3 +406,7 @@ svg.lucide { fill: none !important; stroke: currentColor; }
 .b7-dia .plate--idle { fill: var(--status-idle); }
 .b7-dia .plate--error { fill: var(--status-error); }
 .b7-dia .plate--unknown { fill: var(--status-unknown); }
+
+/* Adopter logos: no frame, keep the owner's clear space. */
+.b7-adopter-logo { margin: var(--space-24) 0; }
+.b7-adopter-logo img { display: block; height: auto; }
