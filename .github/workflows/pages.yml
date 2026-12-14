@@ -53,7 +53,7 @@ jobs:
             || { echo "::error::src/docs/reference/crd-reference.md is stale: run 'make generate-crds' and commit it"; exit 1; }
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: pip
