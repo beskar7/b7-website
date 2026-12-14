@@ -1,10 +1,9 @@
 ---
 template: home.html
-title: Bare-metal hosts as Cluster API machines
+title: Kubernetes nodes on your own bare-metal servers
 description: >-
-  beskar7 is a Cluster API infrastructure provider for bare-metal hosts:
-  Redfish power control, iPXE network boot, hardware inspection and a
-  digest-pinned whole-disk image.
+  beskar7 is a Cluster API provider that turns your bare-metal servers into
+  Kubernetes nodes, using Redfish and network boot.
 hide:
   - navigation
   - toc

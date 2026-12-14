@@ -3,9 +3,8 @@
 
 site_name: beskar7
 site_description: >-
-  beskar7 is a Cluster API infrastructure provider for bare-metal hosts:
-  Redfish power control, iPXE network boot, hardware inspection and a
-  digest-pinned whole-disk image.
+  beskar7 is a Cluster API provider that turns your bare-metal servers into
+  Kubernetes nodes, using Redfish and network boot.
 site_author: beskar7 Contributors
 site_url: https://beskar7.io/
 

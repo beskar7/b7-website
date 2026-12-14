@@ -1,28 +1,6 @@
 # Beskar7ClusterTemplate
 
-> **Audience:** Operators
-
-`Beskar7ClusterTemplate` is a pure schema. It exists so beskar7 can be used from a
-[`ClusterClass`](https://cluster-api.sigs.k8s.io/tasks/experimental-features/cluster-class/): a `ClusterClass` points
-`spec.infrastructure.templateRef` at one of these, and Cluster API's topology controller creates one `Beskar7Cluster`
-per `Cluster` from it.
-
-Without this CRD a `ClusterClass` naming beskar7 cannot be created at all — which is the whole reason it exists
-([#209](https://github.com/beskar7/beskar7/issues/209)).
-
-There is **no** Beskar7ClusterTemplate controller, **no** webhook, and **no** immutability enforcement. Templates are
-inert: Cluster API reads them and nothing in beskar7 reconciles them.
-
-## Identity
-
-- **API:** `infrastructure.cluster.x-k8s.io/v1beta2`
-- **Kind:** `Beskar7ClusterTemplate`
-- **Short name:** `b7ct`
-- **Scope:** Namespaced
-- **Categories:** `cluster-api`
-- **clusterctl:** the CRD carries `clusterctl.cluster.x-k8s.io`, so `clusterctl move` discovers it.
-
-## Spec
+`Beskar7ClusterTemplate` lets a [`ClusterClass`](https://cluster-api.sigs.k8s.io/tasks/experimental-features/cluster-class/) use beskar7. The class points `spec.infrastructure.templateRef` at one, and Cluster API's topology controller creates one `Beskar7Cluster` per `Cluster` from it. No controller or webhook acts on it.
 
 ```yaml
 apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
@@ -32,37 +10,31 @@ metadata:
   namespace: default
 spec:
   template:
-    metadata:          # optional; labels/annotations propagated to each Beskar7Cluster
+    metadata:
       labels:
         example.com/tier: production
-    spec: {}           # see below — empty is correct
+    spec: {}
 ```
 
-### Why `spec` is empty
+Namespaced, short name `b7ct`, category `cluster-api`. `clusterctl move` finds it.
 
-`Beskar7ClusterSpec` has two fields. `setNodeProviderID` (off by default, see
-[Beskar7Cluster → Setting Node providerIDs](beskar7cluster.md#setting-node-providerids)) is a per-class choice and can
-be templated. `controlPlaneEndpoint` is precisely the field you should **not**
-template. Every cluster needs its own endpoint, and beskar7 does not discover one (see
-[Beskar7Cluster → control-plane endpoint](beskar7cluster.md#control-plane-endpoint)) — setting it in the template would hand every cluster
-in the `ClusterClass` the same endpoint. Instead, each `Cluster` supplies its own value another way: a
-`controlPlaneEndpoint` `ClusterClass` variable, patched per-Cluster into the generated `Beskar7Cluster`'s
-`spec.controlPlaneEndpoint` (see [`examples/clusterclass.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/clusterclass.yaml)), or
-`Cluster.spec.controlPlaneEndpoint` set directly on the topology `Cluster`.
+## Fields
 
-So `spec: {}`, or `spec: {setNodeProviderID: true}`, is the normal, correct content.
+| Field | Type | Default | What it does |
+|---|---|---|---|
+| `spec.template.spec` | `Beskar7ClusterSpec` | required | Copied into each generated `Beskar7Cluster`. Usually `{}`. |
+| `spec.template.metadata` | labels, annotations | none | Propagated onto each generated `Beskar7Cluster`. Other metadata is ignored. |
 
-### `spec.template.metadata`
+`Beskar7ClusterSpec` has two fields:
 
-Cluster API reads labels and annotations from `spec.template.metadata` (the `InfrastructureClusterTemplate` contract)
-and propagates them onto each generated `Beskar7Cluster`. Other `ObjectMeta` fields are ignored.
+- `setNodeProviderID` is a per-class choice, so you can template it (see [Beskar7Cluster → Setting Node providerIDs](beskar7cluster.md#setting-node-providerids)).
+- `controlPlaneEndpoint` should not be templated. Every cluster needs its own, and beskar7 does not discover one (see [Beskar7Cluster → Control-plane endpoint](beskar7cluster.md#control-plane-endpoint)). A templated value would give every cluster in the class the same one. Supply it per cluster instead: patch a `controlPlaneEndpoint` `ClusterClass` variable into the generated `Beskar7Cluster`, as [`examples/clusterclass.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/clusterclass.yaml) does, or set `Cluster.spec.controlPlaneEndpoint` on the topology `Cluster`.
+
+So `spec: {}` or `spec: {setNodeProviderID: true}` is the normal content.
 
 ## Using it from a ClusterClass
 
-See [`examples/clusterclass.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/clusterclass.yaml) for a complete, applyable `ClusterClass` plus the
-topology `Cluster` that consumes it.
-
-The shape is:
+[`examples/clusterclass.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/clusterclass.yaml) is a complete `ClusterClass` with the topology `Cluster` that uses it. The class references the template:
 
 ```yaml
 apiVersion: cluster.x-k8s.io/v1beta2
@@ -75,7 +47,7 @@ spec:
       name: beskar7-cluster-template
 ```
 
-and each `Cluster` then names the class instead of an infrastructure ref of its own:
+Each `Cluster` names the class:
 
 ```yaml
 apiVersion: cluster.x-k8s.io/v1beta2
@@ -89,18 +61,10 @@ spec:
 
 ## Versioning
 
-There is no immutability webhook, so editing a template in place is allowed by the API server. Cluster API's topology
-controller reconciles existing clusters toward the current template, which for an empty `spec` means nothing changes.
-If the spec ever carries real fields, version the template by name (`…-v1`, `…-v2`) and point the `ClusterClass` at the
-new one, the same way [Beskar7MachineTemplate](beskar7machinetemplate.md#versioning) recommends.
-
-## Print columns
-
-`kubectl get beskar7clustertemplate` shows the standard `kubectl` columns (no custom print columns are defined).
+You can edit a template in place. With an empty `spec` that changes nothing for existing clusters. If the spec ever carries real fields, version the template by name and point the class at the new one, as for [Beskar7MachineTemplate](beskar7machinetemplate.md#versioning).
 
 ## See also
 
 - [Beskar7Cluster](beskar7cluster.md)
-- [Beskar7MachineTemplate](beskar7machinetemplate.md) — the machine-side equivalent, which a `ClusterClass` also needs
-  for its `MachineDeployment` classes
+- [Beskar7MachineTemplate](beskar7machinetemplate.md), which a `ClusterClass` also needs for its `MachineDeployment` classes
 - [Examples](https://github.com/beskar7/beskar7/tree/v0.15.1/examples)

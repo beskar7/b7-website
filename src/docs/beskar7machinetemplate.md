@@ -1,57 +1,48 @@
 # Beskar7MachineTemplate
 
-> **Audience:** Operators
-
-`Beskar7MachineTemplate` is a pure schema. CAPI's `KubeadmControlPlane` and `MachineDeployment` reference it to mint `Beskar7Machine` objects with the same spec.
-
-There is **no** Beskar7MachineTemplate controller, **no** validating or defaulting webhook, and **no** immutability enforcement. The template's `template.spec` is whatever any author writes; CAPI clones it onto each `Beskar7Machine`. The same OpenAPI schema rules and the CEL rule on the spec (`api/v1beta2/beskar7machine_types.go`) apply to the template itself and, again, to each cloned `Beskar7Machine` when it hits the API server.
-
-## Identity
-
-- **API:** `infrastructure.cluster.x-k8s.io/v1beta2`
-- **Kind:** `Beskar7MachineTemplate`
-- **Short name:** `b7mt`
-- **Scope:** Namespaced
-- **Categories:** `cluster-api` (`kubectl get cluster-api` lists templates)
-- **clusterctl:** the CRD carries `clusterctl.cluster.x-k8s.io`, so `clusterctl move` discovers templates; a template is moved through the owner reference to the `Cluster` that CAPI sets when a `KubeadmControlPlane` or `MachineSet` references it (see [Installation](installation.md#clusterctl-move)).
-
-## Spec
-
-`spec.template.metadata` is optional and carries labels and annotations to propagate onto each generated
-`Beskar7Machine`. Cluster API clones a template by lifting the whole `spec.template` map and making it the new
-object, so what you put there becomes the machine's own metadata, with the labels CAPI adds (`cluster.x-k8s.io/cluster-name`,
-the cloned-from annotations) merged on top. Only labels and annotations survive that clone — name, namespace, UID,
-resourceVersion and finalizers are all overwritten or cleared.
-
-`spec.template.spec` wraps a `Beskar7MachineSpec` exactly:
+`Beskar7MachineTemplate` holds a `Beskar7Machine` spec. A `KubeadmControlPlane` or `MachineDeployment` references it, and Cluster API clones the spec onto each new `Beskar7Machine`. No controller or webhook acts on it.
 
 ```yaml
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: Beskar7MachineTemplate
+metadata:
+  name: production-workers
+  namespace: default
 spec:
   template:
     spec:
-      # Identical to Beskar7Machine.spec
-      inspectionImageURL: ...
-      targetImageURL: ...
-      targetImageDigest: ...         # exactly one of targetImageDigest and targetImageDigestURL
-      # targetImageDigestURL: https://...
+      inspectionImageURL: "https://boot-server.local/inspector"
+      targetImageURL:     "http://boot-server.local/images/kairos-alpine-v2.8.1.raw"
+      targetImageDigest:  "sha256:<64-hex-digest-of-the-image>"
       hardwareRequirements:
-        minCPUCores: ...
-        minMemoryGB: ...
-        minDiskGB: ...
-      hostSelector:            # optional: only claim PhysicalHosts with these labels
+        minCPUCores: 4
+        minMemoryGB: 8
+        minDiskGB:   50
+      hostSelector:
         matchLabels:
-          node-role: ...
+          node-role: worker
 ```
 
-The template's `spec` carries the same CRD rule as a `Beskar7Machine`'s: set **exactly one** of `targetImageDigest` and `targetImageDigestURL`, and an `http://` digest URL is refused. A template that breaks it is rejected when it is created, not when its first machine is. With `targetImageDigestURL` every machine cloned from the template reads the checksum file for itself, when that machine is created or replaced, and pins what it read: the template does not pin anything. Point it at a versioned file that never changes, or the machines of one `MachineDeployment` can get different images (see [Beskar7Machine → Naming the digest by URL](beskar7machine.md#naming-the-digest-by-url-targetimagedigesturl)); with `targetImageDigest` the template fixes the digest for all of them.
+Namespaced, short name `b7mt`, category `cluster-api`. `clusterctl move` moves it through the owner reference that CAPI sets when a `KubeadmControlPlane` or `MachineSet` references it (see [Installation](installation.md#clusterctl-move)).
 
-`spec.template.spec.poolRef` may change on a template, unlike on a `Beskar7Machine`; machines roll only when the template is rotated (see [PhysicalHostPool](physicalhostpool.md#the-pieces)).
+## Fields
 
-For the field reference, see [API Reference: Beskar7Machine](api-reference.md#beskar7machine). `hostSelector` is what keeps a control plane and a worker pool from racing for the same hosts — see [Beskar7Machine → Steering the claim](beskar7machine.md#steering-the-claim-hostselector-and-failure-domains).
+| Field | Type | Default | What it does |
+|---|---|---|---|
+| `spec.template.spec` | `Beskar7MachineSpec` | required | Same fields as [`Beskar7Machine.spec`](beskar7machine.md#fields). |
+| `spec.template.metadata` | labels, annotations | none | Becomes the machine's own labels and annotations. CAPI merges its own labels on top. Nothing else survives the clone. |
 
-## CAPI integration
+The spec carries the same CRD rule as a machine: set exactly one of `targetImageDigest` and `targetImageDigestURL`. An `http://` digest URL is refused. A bad template is rejected when you create it, not when its first machine is created.
 
-### KubeadmControlPlane
+Unlike on a `Beskar7Machine`, `poolRef` may change on a template. Machines roll only when the template is rotated (see [PhysicalHostPool](physicalhostpool.md#the-pieces)).
+
+A template with `targetImageDigestURL` pins nothing. Each machine reads the file itself when it is created. Point it at a versioned file that never changes, or machines of one `MachineDeployment` can get different images (see [Beskar7Machine → Naming the digest by URL](beskar7machine.md#naming-the-digest-by-url-targetimagedigesturl)). With `targetImageDigest`, the template fixes the digest for all of them.
+
+Use `hostSelector` to keep a control plane and a worker pool from claiming the same hosts (see [Beskar7Machine → Steering the claim](beskar7machine.md#steering-the-claim-hostselector-and-failure-domains)).
+
+## Using it from CAPI
+
+A `KubeadmControlPlane` names it under `machineTemplate.spec.infrastructureRef`:
 
 ```yaml
 apiVersion: controlplane.cluster.x-k8s.io/v1beta2
@@ -68,30 +59,10 @@ spec:
         apiGroup: infrastructure.cluster.x-k8s.io
         kind: Beskar7MachineTemplate
         name: production-control-plane
-  kubeadmConfigSpec:
-    # ... cluster init/join config
----
-apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
-kind: Beskar7MachineTemplate
-metadata:
-  name: production-control-plane
-  namespace: default
-spec:
-  template:
-    spec:
-      inspectionImageURL: "https://boot-server.local/inspector"
-      targetImageURL:     "http://boot-server.local/images/kairos-alpine-v2.8.1.raw"
-      targetImageDigest:  "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-      hardwareRequirements:
-        minCPUCores: 4
-        minMemoryGB: 16
-        minDiskGB:   100
-      hostSelector:
-        matchLabels:
-          node-role: control-plane     # only the hosts labelled for the control plane
+  kubeadmConfigSpec: {}   # your init and join config
 ```
 
-### MachineDeployment
+A `MachineDeployment` names it under `spec.template.spec.infrastructureRef`:
 
 ```yaml
 apiVersion: cluster.x-k8s.io/v1beta2
@@ -123,37 +94,14 @@ spec:
         apiGroup: infrastructure.cluster.x-k8s.io
         kind: Beskar7MachineTemplate
         name: production-workers
----
-apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
-kind: Beskar7MachineTemplate
-metadata:
-  name: production-workers
-  namespace: default
-spec:
-  template:
-    spec:
-      inspectionImageURL: "https://boot-server.local/inspector"
-      targetImageURL:     "http://boot-server.local/images/kairos-alpine-v2.8.1.raw"
-      targetImageDigest:  "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-      hardwareRequirements:
-        minCPUCores: 4
-        minMemoryGB: 8
-        minDiskGB:   50
-      hostSelector:
-        matchLabels:
-          node-role: worker            # disjoint from the control plane's pool
 ```
 
 ## Versioning
 
-Because there is no immutability webhook, editing a template's `template.spec` is silently allowed by the API server. CAPI's behavior is to keep existing `Beskar7Machine` objects unchanged but use the new template for any future replicas. If you want strict separation, version the template's name (`worker-template-v1`, `worker-template-v2`) and update the consuming `MachineDeployment` / `KubeadmControlPlane` to reference the new name.
-
-## Print columns
-
-`kubectl get beskar7machinetemplate` shows the standard `kubectl` columns (no custom print columns are defined).
+Nothing stops you from editing `template.spec` in place. Existing machines keep their old spec, and only new replicas use the edit. To roll machines cleanly, create a new template with a new name (`worker-template-v1`, `worker-template-v2`) and point the `MachineDeployment` or `KubeadmControlPlane` at it.
 
 ## See also
 
-- [API Reference: Beskar7Machine](api-reference.md#beskar7machine)
 - [Beskar7Machine](beskar7machine.md)
+- [API Reference: Beskar7Machine](api-reference.md#beskar7machine)
 - [Examples](https://github.com/beskar7/beskar7/tree/v0.15.1/examples)

@@ -1,88 +1,6 @@
 # Beskar7Cluster
 
-> **Audience:** Operators
-
-`Beskar7Cluster` is the beskar7 CRD that implements the CAPI infrastructure-cluster contract. The reconciler that owns it is `controllers/beskar7cluster_controller.go`. It is the only beskar7 resource with an admission webhook (`api/v1beta2/webhooks/beskar7cluster_webhook.go`).
-
-For the full field reference, see [API Reference: Beskar7Cluster](api-reference.md#beskar7cluster). This page covers operational behavior — what the controller derives, when it sets which condition.
-
-## Identity
-
-- **API:** `infrastructure.cluster.x-k8s.io/v1beta2`
-- **Kind:** `Beskar7Cluster`
-- **Scope:** Namespaced
-- **Categories:** `cluster-api`
-- **clusterctl:** the CRD carries `clusterctl.cluster.x-k8s.io`, so `clusterctl move` discovers it; it is moved through its owner reference to the CAPI `Cluster` (see [Installation](installation.md#clusterctl-move)).
-
-## Spec
-
-```yaml
-spec:
-  controlPlaneEndpoint:
-    host: "10.0.1.10"   # optional; see "Control-plane endpoint" below
-    port: 6443          # defaults to 6443 when host is set and port is omitted (defaulting webhook)
-  setNodeProviderID: false  # optional, off by default; see "Setting Node providerIDs" below
-```
-
-## What the reconciler does
-
-### Control-plane endpoint
-
-**beskar7 does not discover a control-plane endpoint.** It only mirrors the endpoint already in effect elsewhere to `Status.ControlPlaneEndpoint`:
-
-1. If `Cluster.spec.controlPlaneEndpoint` is valid (host and port both set), that value is used — this is what a `ClusterClass` topology or a direct edit to the `Cluster` object produces.
-2. Otherwise, if this `Beskar7Cluster`'s own `Spec.ControlPlaneEndpoint` has both host and port set, that value is used instead.
-3. Otherwise the endpoint is not set. A host with no port does not count as set — `Spec.ControlPlaneEndpoint.Port` is never defaulted by the reconciler.
-
-The controller never writes `Cluster.spec` or `Beskar7Cluster.spec` — an operator or a `ClusterClass` patch supplies the value (see [Using it from a ClusterClass](#using-it-from-a-clusterclass) below, or [`examples/clusterclass.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/clusterclass.yaml)).
-
-Once the endpoint is populated, the controller sets `Status.Ready=true` AND `Status.Initialization.Provisioned=true` together. The second field is the CAPI v1beta2 contract: CAPI core lifts it into `Cluster.status.initialization.infrastructureProvisioned`, which the KubeadmConfig + Machine controllers gate on. Without it the bootstrap data secret is never generated and downstream Machine reconcile stalls.
-
-When no endpoint is set anywhere, `ControlPlaneEndpointReady` is `False` with reason `ControlPlaneEndpointNotSet` and a message naming exactly what to set. There is no requeue timer for this case: the reconciler watches `Cluster`, so setting the endpoint on either object wakes it immediately instead of waiting on a poll.
-
-### Using it from a ClusterClass
-
-`Beskar7ClusterTemplate`'s `spec.template.spec` is normally `{}` (see [Beskar7ClusterTemplate](beskar7clustertemplate.md)), so the endpoint has to come from somewhere per-Cluster. `examples/clusterclass.yaml` shows the pattern: a required `controlPlaneEndpoint` `ClusterClass` variable, patched with a JSON Patch into the generated `Beskar7Cluster`'s `spec.controlPlaneEndpoint`, and set per-Cluster under `spec.topology.variables`. The alternative — bypassing Beskar7Cluster's spec entirely — is to set `Cluster.spec.controlPlaneEndpoint` directly on the topology `Cluster`; beskar7 prefers that value over `Beskar7Cluster`'s when both are present.
-
-### Failure domains
-
-The controller lists `PhysicalHost` resources in the same namespace, extracts unique values from the `topology.kubernetes.io/zone` label, and populates `Status.FailureDomains`:
-
-```yaml
-metadata:
-  labels:
-    topology.kubernetes.io/zone: rack-1
-```
-
-CAPI uses these for placement: a `KubeadmControlPlane` or equivalent spreads its Machines across the published domains by setting `Machine.spec.failureDomain`, and the `Beskar7Machine` controller then claims only a `PhysicalHost` carrying that zone label (see [Beskar7Machine → Reconcile flow](beskar7machine.md#reconcile-flow), step 3). A Machine with no failure domain may claim any host. A host with no zone label is never a candidate for a Machine that has one, so label every host in a zoned inventory.
-
-### Setting Node providerIDs
-
-`spec.setNodeProviderID: true` lets the manager set an empty `Node.spec.providerID` on the workload cluster, using its admin kubeconfig (see [Beskar7Machine → ProviderID & Node association](beskar7machine.md#providerid-node-association)). Off by default, and it only takes effect when the manager runs with `--enable-node-provider-id` (Helm: `nodeProviderID.enabled`), which is off by default too; without that flag this controller does not mirror the switch.
-
-Cluster API's ClusterCache re-checks a cluster only when its `Cluster` object changes, so this controller mirrors the switch onto the owner `Cluster` as the annotation `beskar7.infrastructure.cluster.x-k8s.io/set-node-provider-id: "true"`, and removes it when the switch is off. That annotation is the only write it makes to the `Cluster`, and it is what lets a change to the switch reach a running manager without a restart. It is only a trigger: the ClusterCache then reads `spec.setNodeProviderID` from the `Beskar7Cluster` the `Cluster`'s `infrastructureRef` names, and connects only when it is `true`. An annotation set by hand, for example on a paused `Cluster` where this controller does not run, connects nothing. A `Beskar7Cluster` that the `infrastructureRef` does not name never writes the annotation.
-
-## Conditions
-
-Native `metav1.Condition` (`status.conditions[]`) — no `severity` field, and a `True` condition carries a `reason` too. `Ready` is the summary the controller computes each reconcile from `ControlPlaneEndpointReady` (today its only source condition), and it is what Cluster API mirrors into the owning `Cluster`'s own `InfrastructureReady` condition. `Paused` is maintained by `sigs.k8s.io/cluster-api/util/paused`. See [API Reference → Conditions and the CAPI mirror](api-reference.md#conditions-and-the-capi-mirror).
-
-| Type | Meaning | True reason | False reason |
-|---|---|---|---|
-| `Ready` | Summary of `ControlPlaneEndpointReady`. | Derived from it. | Same. |
-| `ControlPlaneEndpointReady` | The endpoint is populated. | `ControlPlaneEndpointSet` | `ControlPlaneEndpointNotSet`. |
-| `Paused` | See [Paused](#paused) below. | `Paused` | `NotPaused`. |
-
-## Paused
-
-`paused.EnsurePausedCondition` runs before every reconcile, including deletion, and pauses when either is true: **`Cluster.spec.paused`** (what `clusterctl move` sets on the source cluster before moving objects), or **the `cluster.x-k8s.io/paused` annotation on this `Beskar7Cluster`**. It does not check an annotation on the `Cluster` object itself. See [Upgrading](upgrading.md).
-
-## Webhook
-
-`Beskar7Cluster` has a validating webhook. Once `controlPlaneEndpoint` has a host or a port, it requires both, checks that the host is an IP address or a DNS subdomain, and checks that the port is 1–65535. The webhook ships with `failurePolicy: Fail`, so creating or updating a `Beskar7Cluster` is rejected while the webhook service is not healthy.
-
-There is also a defaulting (mutating) webhook: when `controlPlaneEndpoint.host` is set but `port` is `0`, it sets `port` to `6443`. The other CRDs (`PhysicalHost`, `Beskar7Machine`, `Beskar7MachineTemplate`) have no webhooks at all.
-
-## Example
+`Beskar7Cluster` is the Cluster API infrastructure cluster. It reports the control-plane endpoint and the failure domains, and it tells Cluster API when the infrastructure is ready. It has no hardware of its own.
 
 ```yaml
 apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
@@ -98,7 +16,7 @@ spec:
     port: 6443
 ```
 
-Pair with a CAPI `Cluster`:
+It belongs to a CAPI `Cluster` that points at it:
 
 ```yaml
 apiVersion: cluster.x-k8s.io/v1beta2
@@ -122,13 +40,77 @@ spec:
     name: production-cluster-control-plane
 ```
 
-## Print columns
+Namespaced, category `cluster-api`. `clusterctl move` moves it through its owner reference to the `Cluster` (see [Installation](installation.md#clusterctl-move)). `kubectl get beskar7cluster` shows `Cluster`, `Ready`, `Endpoint` and `Age`. The full field reference is in the [API Reference](api-reference.md#beskar7cluster).
 
-`kubectl get beskar7cluster` shows `Cluster`, `Ready`, `Endpoint`, and `Age`.
+## Fields
+
+| Field | Type | Default | What it does |
+|---|---|---|---|
+| `spec.controlPlaneEndpoint.host` | string | none | Control-plane IP or DNS name. |
+| `spec.controlPlaneEndpoint.port` | int | `6443` when `host` is set | Control-plane port. The defaulting webhook sets it. |
+| `spec.setNodeProviderID` | bool | `false` | Let the manager set `Node.spec.providerID` on the workload cluster. See [below](#setting-node-providerids). |
+
+## Control-plane endpoint
+
+beskar7 does not discover an endpoint. It copies one to `status.controlPlaneEndpoint`, in this order:
+
+1. `Cluster.spec.controlPlaneEndpoint`, if host and port are both set. A `ClusterClass` topology or a direct edit produces this.
+2. Otherwise this resource's own `spec.controlPlaneEndpoint`, if host and port are both set.
+3. Otherwise none. A host without a port does not count.
+
+The controller never writes either `spec`. Once an endpoint is set, it sets `status.ready=true` and `status.initialization.provisioned=true` together. Cluster API needs the second field to generate bootstrap data, so without it machines stall.
+
+With no endpoint anywhere, `ControlPlaneEndpointReady` is `False` with reason `ControlPlaneEndpointNotSet`, and the message says what to set. There is no timer. The controller watches `Cluster`, so setting the endpoint on either object wakes it at once.
+
+## Using it from a ClusterClass
+
+The generated `Beskar7Cluster` comes from a [`Beskar7ClusterTemplate`](beskar7clustertemplate.md), whose `spec` is normally `{}`. So the endpoint has to come from somewhere per cluster. [`examples/clusterclass.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/clusterclass.yaml) uses a required `controlPlaneEndpoint` class variable, patched into the generated `Beskar7Cluster` and set per cluster under `spec.topology.variables`. Or set `Cluster.spec.controlPlaneEndpoint` on the topology `Cluster`. beskar7 prefers that value when both exist.
+
+## Failure domains
+
+The controller lists the `PhysicalHost` objects in the namespace and publishes the distinct values of their `topology.kubernetes.io/zone` label as `status.failureDomains`.
+
+```yaml
+metadata:
+  labels:
+    topology.kubernetes.io/zone: rack-1
+```
+
+CAPI spreads machines across these by setting `Machine.spec.failureDomain`. A machine with a failure domain then claims only a host with that zone label (see [Beskar7Machine → Steering the claim](beskar7machine.md#steering-the-claim-hostselector-and-failure-domains)). A machine without one may claim any host. Label every host in a zoned inventory, because an unlabelled host is never a candidate for a machine that has a domain.
+
+## Setting Node providerIDs
+
+`spec.setNodeProviderID: true` lets the manager set an empty `Node.spec.providerID` on the workload cluster, using the cluster's admin kubeconfig (see [Beskar7Machine → ProviderID & Node association](beskar7machine.md#providerid-node-association)). It takes effect only when the manager runs with `--enable-node-provider-id` (Helm: `nodeProviderID.enabled`). Both are off by default.
+
+The controller mirrors the switch onto the owner `Cluster` as the annotation `beskar7.infrastructure.cluster.x-k8s.io/set-node-provider-id: "true"`, and removes it when the switch is off. This is its only write to the `Cluster`. The annotation only wakes Cluster API's ClusterCache, so a change reaches a running manager without a restart. The cache connects only when the `Beskar7Cluster` named by the `Cluster`'s `infrastructureRef` has the switch on. An annotation set by hand connects nothing.
+
+## Conditions
+
+All conditions are standard `metav1.Condition` entries, and a `True` condition also has a reason. `Ready` is a summary of `ControlPlaneEndpointReady`. Cluster API mirrors it into the `Cluster`'s `InfrastructureReady` condition (see [API Reference → Conditions and the CAPI mirror](api-reference.md#conditions-and-the-capi-mirror)).
+
+| Type | Meaning | True reason | False reason |
+|---|---|---|---|
+| `Ready` | Summary of `ControlPlaneEndpointReady`. | Derived. | Derived. |
+| `ControlPlaneEndpointReady` | The endpoint is set. | `ControlPlaneEndpointSet` | `ControlPlaneEndpointNotSet` |
+| `Paused` | See [Paused](#paused). | `Paused` | `NotPaused` |
+
+## Paused
+
+Reconciling stops when `Cluster.spec.paused` is true (`clusterctl move` sets it) or the `cluster.x-k8s.io/paused` annotation is on this `Beskar7Cluster`. An annotation on the `Cluster` object is not checked. See [Upgrading](upgrading.md).
+
+## Webhook
+
+`Beskar7Cluster` is the only beskar7 resource with webhooks.
+
+- **Validating:** once `controlPlaneEndpoint` has a host or a port, it requires both. The host must be an IP address or a DNS subdomain, and the port 1 to 65535.
+- **Defaulting:** if `host` is set and `port` is `0`, the port becomes `6443`.
+
+The webhook uses `failurePolicy: Fail`, so creating or updating a `Beskar7Cluster` is rejected while the webhook service is unhealthy.
 
 ## See also
 
 - [API Reference: Beskar7Cluster](api-reference.md#beskar7cluster)
+- [Beskar7ClusterTemplate](beskar7clustertemplate.md)
 - [Beskar7Machine](beskar7machine.md)
 - [Architecture](architecture.md)
 - [Examples](https://github.com/beskar7/beskar7/tree/v0.15.1/examples)

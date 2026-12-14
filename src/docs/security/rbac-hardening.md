@@ -1,76 +1,37 @@
 # RBAC Hardening
 
-> **Audience:** Operators
+What the manager needs, and how to narrow it from cluster-wide to named namespaces. The roles are generated from kubebuilder markers: `config/rbac/role.yaml` for kustomize, `charts/beskar7/templates/rbac.yaml` for Helm.
 
-This page documents the RBAC topology beskar7 ships with, the rationale behind each rule, and how to tighten the cluster-wide default to per-namespace scope when multi-tenant isolation matters.
+## Two topologies
 
-The deployed roles are generated from kubebuilder markers on the controllers in `controllers/*.go` plus a few markers in `cmd/manager/main.go`. The resulting YAML is `config/rbac/role.yaml` (kustomize) and `charts/beskar7/templates/rbac.yaml` (Helm).
-
-## Two RBAC topologies
-
-| Topology | When applied | Resource shape |
+| Topology | When | What you get |
 |---|---|---|
-| **Cluster-wide** (default) | `watchNamespaces` is empty | 1 `ClusterRole` + 1 `ClusterRoleBinding` covering all rules. Historical behavior, kept for compatibility. |
-| **Namespace-scoped** | `watchNamespaces` is a non-empty list | 1 `Role` + 1 `RoleBinding` in the operator's namespace (leader-election) + 1 `Role` + 1 `RoleBinding` in each watched namespace (the actual reconcile permissions). Nothing cluster-scoped for the manager. |
+| Cluster-wide (default) | `watchNamespaces` empty | One `ClusterRole` and `ClusterRoleBinding`. |
+| Namespace-scoped | `watchNamespaces` set | A `Role` and `RoleBinding` for leader election in the operator's namespace, plus a `Role` and `RoleBinding` in each watched namespace. Nothing cluster-scoped for the manager. |
 
-The namespace-scoped topology eliminates the cluster-wide `Secret` and `ConfigMap` access that an attacker reaching the controller's ServiceAccount could otherwise abuse. It is the recommended posture for any deployment where the manager runs alongside workloads from tenants other than the operator team.
+Use the namespace-scoped topology when the manager runs next to other teams' workloads. It removes cluster-wide read and write on Secrets and ConfigMaps from the manager's ServiceAccount. In a single-tenant cluster the default is fine.
 
-The default cluster-wide topology stays in place for two reasons: backward compatibility for existing installs, and ease of getting started in single-tenant clusters where the tightening adds no real security but does add operational overhead (one extra Role per watched namespace).
+## The cluster-wide role
 
----
-
-## Cluster-wide topology (default)
+`capb7-manager-role`:
 
 ```yaml
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: capb7-manager-role
 rules:
-
-# ConfigMaps: inspection-result handoff. list+watch are required
-# so the controller-runtime cache can populate the ConfigMap informer used
-# by the inspection handler's CreateOrUpdate path; the handler also
-# pre-warms the informer at SetupCallbackServer time so the first POST
-# does not stall waiting for an initial sync.
 - apiGroups: [""]
-  resources: ["configmaps"]
+  resources: ["configmaps", "secrets"]
   verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
-
-# Events: emitted by the controllers for major lifecycle changes. The core
-# group is for leader election (legacy recorder); events.k8s.io is for the
-# PhysicalHost controller (events.EventRecorder).
-- apiGroups: [""]
+- apiGroups: ["", "events.k8s.io"]
   resources: ["events"]
   verbs: ["create", "patch"]
-- apiGroups: ["events.k8s.io"]
-  resources: ["events"]
-  verbs: ["create", "patch"]
-
-# Secrets: get for BMC credentials, bootstrap data, and CA bundles (all by name);
-# create/update/patch/delete for the per-host bootstrap-token Secret. list/watch
-# are required because PhysicalHostReconciler.SetupWithManager registers a
-# Watches(&Secret{}, ...) informer for credential rotation.
-- apiGroups: [""]
-  resources: ["secrets"]
-  verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
-
-# Cluster API: Cluster patch is only for the set-node-provider-id annotation the
-# Beskar7Cluster controller mirrors from spec.setNodeProviderID.
 - apiGroups: ["cluster.x-k8s.io"]
   resources: ["clusters"]
   verbs: ["get", "list", "patch", "watch"]
-# Read-only on Cluster status and Machine for owner-walks and endpoint derivation.
 - apiGroups: ["cluster.x-k8s.io"]
   resources: ["clusters/status", "machines", "machines/status"]
   verbs: ["get", "list", "watch"]
-
-# Leases: leader election.
 - apiGroups: ["coordination.k8s.io"]
   resources: ["leases"]
   verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
-
-# beskar7 CRDs: full management.
 - apiGroups: ["infrastructure.cluster.x-k8s.io"]
   resources: ["beskar7clusters", "beskar7machines", "physicalhosts"]
   verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
@@ -80,177 +41,124 @@ rules:
 - apiGroups: ["infrastructure.cluster.x-k8s.io"]
   resources: ["beskar7clusters/status", "beskar7machines/status", "physicalhosts/status"]
   verbs: ["get", "patch", "update"]
-
-# Beskar7MachineTemplate: read-only — there is no template controller, just CAPI
-# walks via shared informer cache.
 - apiGroups: ["infrastructure.cluster.x-k8s.io"]
   resources: ["beskar7machinetemplates"]
   verbs: ["get", "list", "watch"]
 ```
 
-The Helm chart variant is identical apart from name templating; the chart does not relax any rule.
+The chart's role is the same apart from name templating.
 
----
+Why each rule is there:
+
+| Rule | Reason |
+|---|---|
+| Secrets | `get` for BMC credentials, bootstrap data and CA bundles, always by name. `create`, `update`, `patch`, `delete` for the per-host `<host>-bootstrap-token` Secret. `list` and `watch` because the `PhysicalHost` reconciler watches Secrets to see credential rotation. |
+| ConfigMaps | The inspection handler stores each report in a per-host ConfigMap. The cached client needs `list` and `watch`. |
+| `clusters` `patch` | Only for the `set-node-provider-id` annotation the `Beskar7Cluster` controller mirrors from `spec.setNodeProviderID`. |
+| `machines`, `clusters/status` | Read-only, to find a machine's owner and the control-plane endpoint. |
+| `leases` | Leader election. |
+| `beskar7machinetemplates` | Read-only. There is no template controller. |
+
+Not granted: wildcards, `impersonate`, write access to `cluster.x-k8s.io` beyond that one patch, and anything on nodes, pods, services or RBAC objects.
+
+With `hostPools.enabled`, the chart adds one more ClusterRole that reads `PhysicalHostPool`s and namespaces cluster-wide. It stays when the manager's own roles are namespaced. The metrics ClusterRoles (`capb7-metrics-auth-role`, `capb7-metrics-reader`) also stay cluster-scoped. They grant nothing on beskar7 objects.
 
 ## Namespace-scoped topology
 
-When `watchNamespaces` is set, the chart and kustomize variants both generate two pieces, and nothing cluster-scoped for the manager:
+Set the same list in `--watch-namespaces`, or the cache tries to watch namespaces it has no access to and the manager fails at startup. For one namespace, `--namespace=<ns>` is equivalent. The two flags are mutually exclusive.
 
-1. **Leader-election `Role` + `RoleBinding`** in the operator's own namespace (`capb7-system` by default) covering `coordination.k8s.io/leases` (the leader-election lease) and operator-side `events` creation. The lease lives where the operator runs, regardless of which namespaces it watches.
-2. **Watch `Role` + `RoleBinding`** in each listed namespace covering everything the controller needs to reconcile a beskar7 CR there: `Secrets`, `ConfigMaps`, `Events`, the beskar7 CRDs, the CAPI `Machine` / `Cluster` reads.
-
-The manager's `--watch-namespaces` flag must list the same namespaces — otherwise the controller-runtime cache will try to watch namespaces it has no RBAC for and the manager will fail at startup. For a single namespace, `--namespace=<ns>` (the flag the Cluster API provider contract requires) is equivalent to `--watch-namespaces=<ns>`; the two flags are mutually exclusive.
-
-### Activate via Helm
-
-Set `watchNamespaces` in your values:
-
-```yaml
-watchNamespaces:
-  - default
-  - tenant-a
-  - tenant-b
-```
-
-The chart automatically:
-
-- Emits the three RBAC pieces described above.
-- Adds `--watch-namespaces=default,tenant-a,tenant-b` to the manager Deployment args.
-
-`helm upgrade` is enough; no manual RBAC editing.
-
-### Activate via kustomize
-
-The kustomize equivalent is the `config/rbac/namespace-scoped/` overlay. Because kustomize has no templating loop, the per-namespace `Role` + `RoleBinding` is supplied as a **template** that operators copy once per watched namespace:
-
-1. **Generate one watch `Role` per watched namespace.** Copy [`config/rbac/namespace-scoped/watch-role.template.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/config/rbac/namespace-scoped/watch-role.template.yaml) to `watch-role.<namespace>.yaml`, patch both `namespace:` fields, and append the filename to `config/rbac/namespace-scoped/kustomization.yaml`'s `resources:` list. Then check where everything landed:
-
-    ```bash
-    kustomize build config/rbac/namespace-scoped
-    ```
-
-    Each watch `Role` and `RoleBinding` must be in the namespace you wrote it for, the leader-election pair in `capb7-system`, and every `RoleBinding` subject must be the `capb7-manager` ServiceAccount in `capb7-system`.
-
-2. **Install through an overlay of your own.** `config/default/` ships the cluster-wide `ClusterRole` and `ClusterRoleBinding` this overlay replaces, so layer on top of it, delete those two objects, add the namespace-scoped directory, and pass `--watch-namespaces` with the same list. Create the overlay outside `config/overlays/` (which `test/contract` holds to "resize `config/default`, nothing else"), for example as `deploy/namespace-scoped/kustomization.yaml`:
+=== "Helm"
 
     ```yaml
-    resources:
-    - ../../config/default
-    - ../../config/rbac/namespace-scoped
-    patches:
-    # The ClusterRole and ClusterRoleBinding in config/default are the cluster-wide
-    # topology this overlay replaces.
-    - target:
-        group: rbac.authorization.k8s.io
-        kind: ClusterRole
-        name: capb7-manager-role
-      patch: |-
-        $patch: delete
-        apiVersion: rbac.authorization.k8s.io/v1
-        kind: ClusterRole
-        metadata:
-          name: capb7-manager-role
-    - target:
-        group: rbac.authorization.k8s.io
-        kind: ClusterRoleBinding
-        name: capb7-manager-rolebinding
-      patch: |-
-        $patch: delete
-        apiVersion: rbac.authorization.k8s.io/v1
-        kind: ClusterRoleBinding
-        metadata:
-          name: capb7-manager-rolebinding
-    # The manager's cache must cover exactly the namespaces bound above.
-    - target:
-        kind: Deployment
-        name: capb7-controller-manager
-      patch: |-
-        - op: add
-          path: /spec/template/spec/containers/0/args/-
-          value: --watch-namespaces=default,tenant-a,tenant-b
+    watchNamespaces:
+      - default
+      - tenant-a
+      - tenant-b
     ```
 
-    ```bash
-    kustomize build deploy/namespace-scoped | kubectl apply -f -
-    ```
+    The chart renders the roles and adds `--watch-namespaces=default,tenant-a,tenant-b` to the Deployment. `helm upgrade` is enough.
 
-    Everything else (ServiceAccount, the Deployment with its pinned image, the metrics RBAC, webhook, cert-manager and security objects) comes from `config/default/` unchanged. The metrics `ClusterRole`s stay cluster-scoped on purpose: they let the manager authenticate scrapes through the apiserver and grant nothing on beskar7 objects.
+=== "kustomize"
 
-Do not set `namespace:` in this overlay or in the namespace-scoped `kustomization.yaml`. A kustomize `namespace:` field rewrites every namespaced object it covers, which would move each watch `Role` and `RoleBinding` out of its watched namespace and into the one the field names: the manager would hold nothing in the namespaces it watches, and the build would stop on the duplicate `Role` as soon as two namespaces are listed. Every object in the overlay names its own namespace for that reason. See `config/rbac/namespace-scoped/README.md` for the details.
+    Kustomize has no loop, so the watch `Role` is a template you copy once per namespace.
 
-### Migration from cluster-wide → namespace-scoped
+    1. Copy [`config/rbac/namespace-scoped/watch-role.template.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/config/rbac/namespace-scoped/watch-role.template.yaml) to `watch-role.<namespace>.yaml`. Set both `namespace:` fields. Add the file to `resources:` in `config/rbac/namespace-scoped/kustomization.yaml`.
+    2. Check where everything landed. Each watch `Role` and `RoleBinding` must be in its own namespace, the leader-election pair in `capb7-system`, and every subject the `capb7-manager` ServiceAccount in `capb7-system`.
 
-Backward-compatible in-place migration:
+        ```bash
+        kustomize build config/rbac/namespace-scoped
+        ```
 
-1. Apply the namespace-scoped RBAC alongside the existing cluster-wide RBAC (i.e. don't delete `capb7-manager-role` / `capb7-manager-rolebinding` yet), with `kustomize build config/rbac/namespace-scoped | kubectl apply -f -` once you have generated the watch `Role`s as above. The controller's ServiceAccount is now bound by both — no permission is lost.
-2. Set `--watch-namespaces=<csv>` on the manager Deployment. The cache scopes to those namespaces; beskar7 CRs elsewhere stop being reconciled.
-3. Verify reconciles in the watched namespaces still work. Look for `Scoping informers to namespaces` in the manager log.
-4. Delete the old cluster-wide `ClusterRole` (`capb7-manager-role`) and `ClusterRoleBinding` (`capb7-manager-rolebinding`).
+    3. Install through an overlay of your own. Put it outside `config/overlays/`, for example `deploy/namespace-scoped/kustomization.yaml`. It deletes the cluster-wide `ClusterRole` and `ClusterRoleBinding` from `config/default` and adds the flag:
 
-The manager pod does not need to be restarted between steps 2 and 4 — Kubernetes RBAC evaluations are stateless per-request.
+        ```yaml
+        resources:
+        - ../../config/default
+        - ../../config/rbac/namespace-scoped
+        patches:
+        - target:
+            group: rbac.authorization.k8s.io
+            kind: ClusterRole
+            name: capb7-manager-role
+          patch: |-
+            $patch: delete
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRole
+            metadata:
+              name: capb7-manager-role
+        - target:
+            group: rbac.authorization.k8s.io
+            kind: ClusterRoleBinding
+            name: capb7-manager-rolebinding
+          patch: |-
+            $patch: delete
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: ClusterRoleBinding
+            metadata:
+              name: capb7-manager-rolebinding
+        - target:
+            kind: Deployment
+            name: capb7-controller-manager
+          patch: |-
+            - op: add
+              path: /spec/template/spec/containers/0/args/-
+              value: --watch-namespaces=default,tenant-a,tenant-b
+        ```
 
----
+        ```bash
+        kustomize build deploy/namespace-scoped | kubectl apply -f -
+        ```
 
-## What is intentionally absent (both topologies)
+    Do not set `namespace:` in this overlay or in the namespace-scoped `kustomization.yaml`. It would move every watch `Role` into one namespace. See `config/rbac/namespace-scoped/README.md` in the repository.
 
-- No `*` apiGroups, resources, or verbs.
-- No Secret write access beyond what the controllers use. In the cluster-wide topology the ClusterRole grants `secrets: create, delete, patch, update` in every namespace, as the listing above shows; in the namespace-scoped topology that write access exists only in the watched namespaces. The controllers write only the per-host `<host>-bootstrap-token` Secret, in the host's namespace.
-- No write access to `cluster.x-k8s.io` resources. beskar7 only reads CAPI Cluster and Machine.
-- No `nodes`, `pods`, `services`, `serviceaccounts`, `roles`, or `rolebindings`. The controller does not need them.
-- No `impersonate` verb on any resource.
+### Migrating from cluster-wide
 
-## Per-controller breakdown
+1. Apply the namespace-scoped RBAC next to the existing ClusterRole. The ServiceAccount is bound by both, so nothing is lost.
+2. Set `--watch-namespaces=<csv>` on the Deployment. beskar7 objects outside those namespaces stop being reconciled.
+3. Check reconciles still work in the watched namespaces. The manager logs `Scoping informers to namespaces`.
+4. Delete `capb7-manager-role` and `capb7-manager-rolebinding`.
 
-| Controller | What it accesses | Why |
-|---|---|---|
-| `PhysicalHostReconciler` | `physicalhosts`, `physicalhosts/status`, `physicalhosts/finalizers`, `secrets` (get + list/watch via informer), `configmaps` (get + create/delete/patch/update + list/watch via informer), `events` (core and `events.k8s.io`) | Manage the host's lifecycle, fetch BMC credentials, consume the inspection-result ConfigMap (handoff from the inspection HTTP handler). |
-| `Beskar7MachineReconciler` | `beskar7machines`, `beskar7machines/status`, `beskar7machines/finalizers`, `physicalhosts` (get + patch), `secrets` (get + create/update/patch/delete), `machines` / `machines/status` (read), `cluster.x-k8s.io` resources (read) | Claim a host, read bootstrap data, mint per-host token Secret, walk to owner Machine. |
-| `Beskar7ClusterReconciler` | `beskar7clusters`, `beskar7clusters/status`, `beskar7clusters/finalizers`, `clusters` / `clusters/status` (read; also watched, so a Cluster edit wakes the reconciler), `clusters` (patch, only the `set-node-provider-id` annotation), `physicalhosts` (read for failure-domain discovery) | Mirror the control-plane endpoint already set on `Cluster` or `Beskar7Cluster` spec, mirror `spec.setNodeProviderID` onto the `Cluster`, and discover failure domains. |
-
-## Residual cluster-wide scope
-
-In the **cluster-wide topology** (default), two resources have cluster-wide `list, watch`:
-
-- **Secrets**: required by the controller-runtime informer registered by `PhysicalHostReconciler` to trigger reconciles on credential rotation. The data path of every controller fetches Secrets by name only; the cluster-wide scope is for the watch only.
-- **ConfigMaps**: required by the controller-runtime cache to populate the informer used by the inspection HTTP handler's `CreateOrUpdate` of the per-host inspection-result ConfigMap. Without `list, watch` the reflector loops on `configmaps is forbidden` and the first POST stalls waiting for an initial sync.
-
-In the **namespace-scoped topology**, both scopes are tightened to per-namespace, and the manager's reconcile permissions are all namespaced. The one cluster-scoped rule left is the host pool ClusterRole, which exists only when `hostPools.enabled` is true (see [PhysicalHostPool](../physicalhostpool.md)). (Earlier releases also granted cluster-wide read on `clusterroles` and `clusterrolebindings` from a leftover kubebuilder marker that nothing used; it is gone.)
-
-Tightening to per-namespace scope is opt-in through `watchNamespaces`; the cluster-wide topology stays the default for backward compatibility.
+No restart is needed between steps 2 and 4.
 
 ## Verification
 
-After install, confirm the deployed RBAC matches your chosen topology.
-
-**Cluster-wide topology (default):**
+Cluster-wide topology:
 
 ```bash
-# Helm install:
-kubectl get clusterrole -l app.kubernetes.io/name=beskar7 -o yaml
-
-# Kustomize install:
-kubectl get clusterrole capb7-manager-role -o yaml
-kubectl get clusterrolebinding capb7-manager-rolebinding -o yaml
+kubectl get clusterrole -l app.kubernetes.io/name=beskar7 -o yaml          # Helm
+kubectl get clusterrole capb7-manager-role -o yaml                         # kustomize
+kubectl get clusterrolebinding capb7-manager-rolebinding -o yaml           # kustomize
 ```
 
-**Namespace-scoped topology:**
+Namespace-scoped topology. Only the metrics ClusterRoles (and the host pool one, if enabled) should show up:
 
 ```bash
-# Cluster-scoped roles: only the metrics ones (Helm: -metrics-auth-role and
-# -metrics-reader), none for the manager's reconcile permissions:
 kubectl get clusterrole -l app.kubernetes.io/name=beskar7
-
-# Leader-election Role in operator namespace:
 kubectl -n capb7-system get role,rolebinding
-
-# Per-watched-namespace Roles:
-for ns in default tenant-a tenant-b; do
-  echo "--- $ns ---"
-  kubectl -n "$ns" get role,rolebinding
-done
+for ns in default tenant-a tenant-b; do kubectl -n "$ns" get role,rolebinding; done
 ```
 
-Confirm that no role bound to the manager's ServiceAccount carries a wildcard or `impersonate`. (Scanning every role in the cluster instead would always report Kubernetes' own `cluster-admin` and controller roles.)
+Check that no role bound to the manager's ServiceAccount has a wildcard or `impersonate`. The command should print nothing:
 
 ```bash
 kubectl get clusterrole,role,clusterrolebinding,rolebinding -A -o json | jq -r '
@@ -264,43 +172,22 @@ kubectl get clusterrole,role,clusterrolebinding,rolebinding -A -o json | jq -r '
   | "\(.kind) \(.metadata.namespace // "-")/\(.metadata.name)"'
 ```
 
-That command should return nothing.
-
-Test what the controller can actually do as its ServiceAccount:
+Test what the ServiceAccount can do:
 
 ```bash
-kubectl auth can-i --list \
-  --as=system:serviceaccount:capb7-system:capb7-manager
+kubectl auth can-i list secrets -n tenant-a \
+  --as=system:serviceaccount:capb7-system:capb7-manager        # yes
+kubectl auth can-i list secrets -n some-other-namespace \
+  --as=system:serviceaccount:capb7-system:capb7-manager        # no, in the namespace-scoped topology
 ```
 
-For the namespace-scoped topology, also check per-namespace permissions:
+## Changing the rules
 
-```bash
-kubectl auth can-i list secrets \
-  -n tenant-a \
-  --as=system:serviceaccount:capb7-system:capb7-manager
-# Expect: yes
-
-kubectl auth can-i list secrets \
-  -n some-other-namespace \
-  --as=system:serviceaccount:capb7-system:capb7-manager
-# Expect: no
-```
-
-## Customising
-
-To grant additional access:
-
-1. Edit `charts/beskar7/templates/rbac.yaml` (Helm) or `config/rbac/role.yaml` / `config/rbac/namespace-scoped/*.yaml` (kustomize) directly.
-2. Re-render and apply.
-3. Add a kubebuilder marker on the controller that needs the access, so `make manifests` regenerates the YAML correctly on the next round-trip.
-
-Do **not** add `*` rules. Reviewers will reject them; production operators will not deploy them.
+There is no value or flag to widen the role. Edit `charts/beskar7/templates/rbac.yaml` or `config/rbac/role.yaml` (or `config/rbac/namespace-scoped/*.yaml`) and re-apply. Do not add `*` rules.
 
 ## See also
 
 - [Security](index.md)
 - [Configuration](configuration.md)
-- [Security Troubleshooting](troubleshooting.md)
-- [Helm chart README](https://github.com/beskar7/beskar7/blob/v0.15.1/charts/beskar7/README.md) — `watchNamespaces` value
-- [`config/rbac/namespace-scoped/README.md`](https://github.com/beskar7/beskar7/blob/v0.15.1/config/rbac/namespace-scoped/README.md) — kustomize workflow
+- [Security troubleshooting](troubleshooting.md)
+- [Helm chart README](https://github.com/beskar7/beskar7/blob/v0.15.1/charts/beskar7/README.md)

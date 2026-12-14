@@ -1,44 +1,66 @@
-# Quick Start
+# Quick start
 
-> **Audience:** Operators · Developers
+This page takes one host from enrolment to a provisioned node. It assumes beskar7 is [installed](installation.md) and your [boot network](ipxe-setup.md) works. To understand the resources first, read [Concepts](introduction.md).
 
-This page takes one host from enrolment to a provisioned node. It assumes beskar7 is already installed.
+## 1. Enrol the host
 
-- Not installed yet? See [Installation](installation.md) (operators) or [Development Setup](development-setup.md) (developers).
-- Want to understand the resources before applying them? See [Concepts](introduction.md).
+Create a Secret with the BMC credentials and a `PhysicalHost` that points at the BMC. The Secret's `bmc-addresses` annotation must list the BMC address, or the controller will not send it the credentials. See [PhysicalHost](physicalhost.md#binding-the-credentials-to-their-bmc).
 
-## 1. Enrol a host
-
-[`examples/minimal-test.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/minimal-test.yaml) holds a BMC credentials Secret, one `PhysicalHost` and one `Beskar7Machine`. Edit it first: the BMC address, the credentials, and the Secret's `beskar7.infrastructure.cluster.x-k8s.io/bmc-addresses` annotation, which must list that address (see [Physical Hosts](physicalhost.md#binding-the-credentials-to-their-bmc)).
-
-```bash
-curl -LO https://raw.githubusercontent.com/beskar7/beskar7/v0.15.1/examples/minimal-test.yaml
-# edit minimal-test.yaml, then:
-kubectl apply -f minimal-test.yaml
-kubectl get physicalhost test-server -w     # → Available once the BMC answers
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: bmc-credentials
+  namespace: default
+  annotations:
+    beskar7.infrastructure.cluster.x-k8s.io/bmc-addresses: "192.168.1.100"
+    beskar7.infrastructure.cluster.x-k8s.io/bmc-insecure-transport: "true"   # needed with insecureSkipVerify
+type: Opaque
+stringData:
+  username: "<bmc-username>"
+  password: "<bmc-password>"
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: server-01
+  namespace: default
+spec:
+  redfishConnection:
+    address: "https://192.168.1.100"
+    credentialsSecretRef: "bmc-credentials"
+    insecureSkipVerify: true   # lab only; use caBundleSecretRef for a real BMC
 ```
 
-If the host does not reach `Available`, `kubectl describe physicalhost test-server` shows why in the `RedfishConnectionReady` condition.
+## 2. Wait for `Available`
 
-The `Beskar7Machine` in this file stays put: a `Beskar7Machine` is driven by the Cluster API `Machine` that owns it, and without one it waits at `Waiting for Machine Controller to set OwnerRef` and never claims the host. That is expected — delete it before step 2 (`kubectl delete beskar7machine test-machine`).
+```bash
+kubectl get physicalhost server-01 -w
+```
 
-## 2. Provision it
+If it never gets there, `kubectl describe physicalhost server-01` shows the reason in the `RedfishConnectionReady` condition.
 
-[`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k3s-node.yaml) is the whole single-node flow: a namespace, credentials and bootstrap Secrets, a `PhysicalHost`, a `Beskar7Cluster`, a Cluster API `Cluster`, a standalone `Machine` and its `Beskar7Machine`. It needs a working iPXE setup (see [iPXE Setup](ipxe-setup.md)), the [inspector](https://github.com/beskar7/beskar7-inspector) served from your boot server, and a Kairos k3s image with its `sha256` digest. Replace every `<...>` placeholder:
+## 3. Provision a node
+
+[`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k3s-node.yaml) is the whole single-node flow: a namespace, the Secrets, a `PhysicalHost`, a `Beskar7Cluster`, a `Cluster`, a `Machine` and a `Beskar7Machine`. You need the [inspector](https://github.com/beskar7/beskar7-inspector) on your boot server and a Kairos k3s image with its `sha256` digest (see [Building a target image](building-images.md)). The file creates its own credentials Secret and `PhysicalHost`. To reuse the ones from step 1, delete them from the file and use the same namespace.
+
+Download it and replace every `<...>` placeholder:
 
 ```bash
 curl -LO https://raw.githubusercontent.com/beskar7/beskar7/v0.15.1/examples/kairos-k3s-node.yaml
-# replace every <...> placeholder, then:
 kubectl apply -f kairos-k3s-node.yaml
-
-# The host: Available → InUse → Inspecting → Deploying → Ready
-kubectl -n <namespace> get physicalhost -w
-
-# The machine: Provisioning → Provisioned, with a providerID of b7://<namespace>/<host>
-kubectl -n <namespace> get machine -w
 ```
 
-Check for errors:
+## 4. Watch it run
+
+```bash
+kubectl -n <namespace> get physicalhost -w   # Available, InUse, Inspecting, Deploying, Ready
+kubectl -n <namespace> get machine -w        # Provisioning, then Provisioned
+```
+
+The `Machine` ends with a `providerID` of `b7://<namespace>/<host>`.
+
+If something stalls:
 
 ```bash
 kubectl -n <namespace> describe physicalhost <host>
@@ -48,7 +70,6 @@ kubectl logs -n capb7-system -l control-plane=controller-manager
 
 ## Next steps
 
-- [iPXE Setup](ipxe-setup.md) — configure DHCP and HTTP boot server so the inspection image boots correctly.
-- [State Management](state-management.md) — PhysicalHost lifecycle states and recovery.
-- [Troubleshooting](troubleshooting.md) — common failures and how to diagnose them.
-- [Examples](https://github.com/beskar7/beskar7/tree/v0.15.1/examples) — the example manifests, including host selection, host pools and a `ClusterClass`.
+- [State management](state-management.md): host states and recovery.
+- [Troubleshooting](troubleshooting.md): common failures.
+- [Examples](https://github.com/beskar7/beskar7/tree/v0.15.1/examples): host selection, host pools, `ClusterClass`.
