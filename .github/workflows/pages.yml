@@ -22,14 +22,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the website
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Read the documented beskar7 release
         id: beskar7
         run: echo "ref=$(tr -d '[:space:]' < BESKAR7_VERSION)" >> "$GITHUB_OUTPUT"
 
       - name: Check out beskar7 at that release
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           repository: beskar7/beskar7
           ref: ${{ steps.beskar7.outputs.ref }}
