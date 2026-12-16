@@ -321,6 +321,11 @@ svg.lucide { fill: none !important; stroke: currentColor; }
 .b7-steps .b7-status { margin-top: var(--space-8); }
 
 .b7-grid { display: grid; gap: var(--space-16); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.b7-features { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-base); }
+.b7-features > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-8) var(--space-32); padding: var(--space-16) var(--space-24); }
+.b7-features > div + div { border-top: 1px solid var(--line); }
+.b7-features dt { margin: 0; color: var(--ink); font-weight: 600; }
+.b7-features dd { margin: 0; color: var(--sub); }
 .b7-point { display: grid; gap: var(--space-8); align-content: start; }
 .b7-point p { color: var(--sub); font-size: var(--text-label); }
 
@@ -352,6 +357,7 @@ svg.lucide { fill: none !important; stroke: currentColor; }
 @media (max-width: 960px) {
   .b7-hero__grid, .b7-split { grid-template-columns: minmax(0, 1fr); gap: var(--space-48); }
   .b7-steps { grid-template-columns: minmax(0, 1fr); }
+  .b7-features > div { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   .b7-hero { padding: var(--space-48) 0; }
