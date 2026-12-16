@@ -12,33 +12,29 @@
     <div class="b7-wrap b7-hero__grid">
       <div class="b7-hero__copy">
         <span class="b7-overline">Cluster API infrastructure provider · {{ v }}</span>
-        <h1 class="b7-display">Kubernetes nodes on your own bare-metal servers</h1>
-        <p class="b7-lead">Register your servers once. When Cluster API needs a node, beskar7 picks a free server, installs your OS image and adds it to the cluster.</p>
+        <h1 class="b7-display">Kubernetes-native bare metal provisioning</h1>
+        <p class="b7-lead">Register your servers. Create a cluster. beskar7 handles everything in between.</p>
         <div class="b7-actions">
           <a class="b7-btn b7-btn--primary b7-btn--lg" href="{{ 'docs/quick-start/' | url }}">Get started</a>
           <a class="b7-btn b7-btn--secondary b7-btn--lg" href="{{ 'docs/introduction/' | url }}">How it works</a>
-          <a class="b7-btn b7-btn--ghost b7-btn--lg" href="https://github.com/beskar7/beskar7">GitHub</a>
+          <a class="b7-btn b7-btn--secondary b7-btn--lg" href="https://github.com/beskar7/beskar7">GitHub</a>
         </div>
         <ul class="b7-facts" aria-label="Facts">
           <li>Apache-2.0</li>
-          <li>Any Redfish BMC</li>
-          <li>Cluster API v1beta2</li>
         </ul>
       </div>
-      <figure class="b7-terminal b7-hero__term" aria-label="Terminal: a PhysicalHost moving from no state to Ready">
+      <figure class="b7-terminal b7-hero__term" aria-label="Terminal: a PhysicalHost moving from Available to Ready">
         <div class="b7-terminal__bar">kubectl</div>
 <pre><span class="b7-prompt">$ </span>kubectl apply -f r12-04.yaml
 physicalhost.infrastructure.cluster.x-k8s.io/r12-04 created
-<span class="b7-prompt">$ </span>kubectl get ph r12-04 -w \
-    -o custom-columns=NAME:.metadata.name,STATE:.status.state
-NAME     STATE
-r12-04   &lt;none&gt;
-r12-04   Available
+<span class="b7-prompt">$ </span>kubectl get physicalhosts -w
+NAME     STATE        AGE
+r12-04   Available    5s
 <span class="b7-comment"># a Beskar7Machine claims the host</span>
-r12-04   InUse
-r12-04   Inspecting
-r12-04   Deploying
-r12-04   Ready</pre>
+r12-04   InUse        40s
+r12-04   Inspecting   45s
+r12-04   Deploying    4m
+r12-04   Ready        9m</pre>
       </figure>
     </div>
   </section>
@@ -47,18 +43,18 @@ r12-04   Ready</pre>
     <div class="b7-wrap">
       <header class="b7-band__head">
         <span class="b7-overline">How it works</span>
-        <h2 class="b7-h1" id="how-h">From a powered-off server to a node</h2>
+        <h2 class="b7-h1" id="how-h">From a powered-off server to a running node</h2>
       </header>
       <ol class="b7-steps">
         <li>
           <h3>Claim</h3>
           <p>A new machine picks a free server that matches its labels.</p>
-          <span class="b7-status b7-tone-claimed">InUse</span>
+          <span class="b7-status b7-tone-idle">Available</span>
         </li>
         <li>
           <h3>Boot</h3>
           <p>The BMC powers it on and it boots the beskar7 inspector over the network.</p>
-          <span class="b7-status b7-tone-progress">Inspecting</span>
+          <span class="b7-status b7-tone-claimed">InUse</span>
         </li>
         <li>
           <h3>Inspect</h3>
@@ -67,7 +63,7 @@ r12-04   Ready</pre>
         </li>
         <li>
           <h3>Install</h3>
-          <p>Your OS image is downloaded, checked against its SHA-256 and written to disk.</p>
+          <p>The OS image is downloaded, checked against its SHA-256 and written to disk.</p>
           <span class="b7-status b7-tone-progress">Deploying</span>
         </li>
         <li>
@@ -83,7 +79,7 @@ r12-04   Ready</pre>
     <div class="b7-wrap">
       <header class="b7-band__head">
         <span class="b7-overline">Why beskar7</span>
-        <h2 class="b7-h1" id="feat-h">What you get</h2>
+        <h2 class="b7-h1" id="feat-h">Key features</h2>
       </header>
       <div class="b7-grid">
         <article class="b7-card b7-point">
@@ -91,24 +87,24 @@ r12-04   Ready</pre>
           <p>beskar7 only needs power control and a one-time network boot from the BMC. There is no vendor-specific code.</p>
         </article>
         <article class="b7-card b7-point">
-          <h3 class="b7-h3">The image you expect</h3>
-          <p>Every image is pinned by its SHA-256. If the download doesn't match, nothing is written.</p>
+          <h3 class="b7-h3">Security first</h3>
+          <p>Verified images, protected credentials, authenticated servers and optional disk cleanup, from first boot to release.</p>
         </article>
         <article class="b7-card b7-point">
-          <h3 class="b7-h3">Standard Cluster API</h3>
-          <p>Use it with clusterctl, ClusterClass, MachineDeployments and your control-plane provider of choice.</p>
+          <h3 class="b7-h3">Bring your own OS</h3>
+          <p>Use any cloud-init compatible image, like Ubuntu or a RHEL-compatible distro, or Kairos for immutable deployments.</p>
+        </article>
+        <article class="b7-card b7-point">
+          <h3 class="b7-h3">First-class Cluster API support</h3>
+          <p>Works with clusterctl, ClusterClass, MachineDeployments and existing control-plane providers.</p>
         </article>
         <article class="b7-card b7-point">
           <h3 class="b7-h3">Hardware checks</h3>
           <p>Set the minimum CPUs, memory and disk. Servers that fall short are not used.</p>
         </article>
         <article class="b7-card b7-point">
-          <h3 class="b7-h3">Disks wiped on release</h3>
-          <p>Optionally wipe a server's disks before it goes back into the pool.</p>
-        </article>
-        <article class="b7-card b7-point">
-          <h3 class="b7-h3">Shared server pools</h3>
-          <p>Keep servers and BMC passwords in one admin namespace and lend them to teams.</p>
+          <h3 class="b7-h3">Shared across teams</h3>
+          <p>Teams in separate namespaces share one pool of servers, while BMC credentials stay with the admins.</p>
         </article>
       </div>
     </div>
@@ -119,7 +115,7 @@ r12-04   Ready</pre>
       <div class="b7-stack">
         <span class="b7-overline">Get started</span>
         <h2 class="b7-h1" id="install-h">Install it</h2>
-        <p>You need a management cluster with Cluster API v1.11 or later, and a network where your servers can boot with DHCP and iPXE.</p>
+        <p>Requires a management cluster with Cluster API v1.11 or later, and a network where servers can boot with DHCP and iPXE.</p>
         <div class="b7-actions">
           <a class="b7-btn b7-btn--primary" href="{{ 'docs/installation/' | url }}">Installation guide</a>
           <a class="b7-btn b7-btn--secondary" href="{{ 'docs/quick-start/' | url }}">Quick start</a>
