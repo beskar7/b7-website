@@ -17,7 +17,7 @@ How beskar7 is built, tested and released with GitHub Actions, and how to run th
 | `Image Scan (manager)`, `(mock-redfish)`, `(mock-inspector)` | OSV-Scanner over each image | Always |
 | `Generate and Validate Manifests` | `make manifests`, fails if the tree changes. Builds the kustomize overlays and release manifests | Always |
 | `E2E Setup Validation` | kind cluster, Helm install, `hack/smoke/run.sh` (see [Smoke testing](smoke-testing.md)) | Always |
-| `E2E clusterctl install` | kind cluster, install through `clusterctl init` | Always |
+| `E2E clusterctl install` | kind cluster, install through `clusterctl init`. Renders and applies the [cluster templates](cluster-templates.md), without booting hosts | Always |
 | `Performance Benchmarks` | `go test -bench`. The repository defines no benchmarks, so it produces nothing | Pull requests |
 | `CI Success` | Aggregates the required jobs. Must pass before merge | Always |
 
@@ -25,7 +25,7 @@ Other workflows:
 
 | Workflow | When | What it does |
 |---|---|---|
-| `release.yml` | Push of a `v*` tag | Builds and pushes the `manager`, `mock-redfish` and `mock-inspector` images, signs them with keyless cosign, scans them, attaches the SBOM, scan report, release manifests, `metadata.yaml` and `checksums.txt`, then creates the GitHub release |
+| `release.yml` | Push of a `v*` tag | Builds and pushes the `manager`, `mock-redfish` and `mock-inspector` images, signs them with keyless cosign, scans them, attaches the SBOM, scan report, release manifests, cluster templates, `metadata.yaml` and `checksums.txt`, then creates the GitHub release |
 | `helm-publish.yml` | Push of a `v*` tag, or manually with a `version` input | Packages `charts/beskar7` and publishes it to the chart repository on GitHub Pages |
 | `osv-scanner-scheduled.yml` | Mondays 12:12 UTC | Full dependency scan of the default branch. Fails when an advisory affects the tree |
 
@@ -55,7 +55,7 @@ Scan for vulnerabilities:
 ```bash
 go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
 osv-scanner scan source -r .
-osv-scanner scan image ghcr.io/beskar7/manager:v0.15.1
+osv-scanner scan image ghcr.io/beskar7/manager:v0.16.0
 ```
 
 ## Test suites
@@ -71,7 +71,7 @@ osv-scanner scan image ghcr.io/beskar7/manager:v0.15.1
 
 ### envtest and the Cluster API CRDs
 
-The controller and integration suites run against envtest with beskar7's CRDs and the real Cluster API CRDs (`Cluster`, `Machine`) in `config/test-external-crds/`. After a cluster-api bump, run `make test-external-crds` and commit the result. The suites decode those objects with the module's Go types, so the two must match.
+The controller and integration suites run against envtest with beskar7's CRDs and the real Cluster API CRDs (`Cluster`, `Machine`, `ClusterClass`) in `config/test-external-crds/`. After a cluster-api bump, run `make test-external-crds` and commit the result. The suites decode those objects with the module's Go types, so the two must match.
 
 Set `KUBEBUILDER_ASSETS` before running the suites. CI does it like this:
 
@@ -100,8 +100,8 @@ srv.SetFailureMode(redfishmock.FailureConfig{PowerFailures: true})
 2. Push the tag:
 
    ```bash
-   git tag v0.15.1
-   git push origin v0.15.1
+   git tag v0.16.0
+   git push origin v0.16.0
    ```
 
 3. `release.yml` and `helm-publish.yml` run on the tag.

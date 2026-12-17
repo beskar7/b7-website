@@ -64,7 +64,7 @@ With no endpoint anywhere, `ControlPlaneEndpointReady` is `False` with reason `C
 
 ## Using it from a ClusterClass
 
-The generated `Beskar7Cluster` comes from a [`Beskar7ClusterTemplate`](beskar7clustertemplate.md), whose `spec` is normally `{}`. So the endpoint has to come from somewhere per cluster. [`examples/clusterclass.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/clusterclass.yaml) uses a required `controlPlaneEndpoint` class variable, patched into the generated `Beskar7Cluster` and set per cluster under `spec.topology.variables`. Or set `Cluster.spec.controlPlaneEndpoint` on the topology `Cluster`. beskar7 prefers that value when both exist.
+The generated `Beskar7Cluster` comes from a [`Beskar7ClusterTemplate`](beskar7clustertemplate.md), whose `spec` is normally `{}`. So the endpoint has to come from somewhere per cluster. [`examples/clusterclass.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/clusterclass.yaml) uses a required `controlPlaneEndpoint` class variable, patched into the generated `Beskar7Cluster` and set per cluster under `spec.topology.variables`. Or set `Cluster.spec.controlPlaneEndpoint` on the topology `Cluster`. beskar7 prefers that value when both exist.
 
 ## Failure domains
 
@@ -113,4 +113,4 @@ The webhook uses `failurePolicy: Fail`, so creating or updating a `Beskar7Cluste
 - [Beskar7ClusterTemplate](beskar7clustertemplate.md)
 - [Beskar7Machine](beskar7machine.md)
 - [Architecture](architecture.md)
-- [Examples](https://github.com/beskar7/beskar7/tree/v0.15.1/examples)
+- [Examples](https://github.com/beskar7/beskar7/tree/v0.16.0/examples)

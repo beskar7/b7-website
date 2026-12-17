@@ -27,7 +27,7 @@ make install-controller-gen
 | `make sync-chart-crds` | Copies the CRDs into `charts/beskar7/crds/` |
 | `make test` | Runs `go test ./... -coverprofile cover.out` |
 | `make lint` | Runs the pinned golangci-lint |
-| `make docker-build docker-push IMG=...` | Builds and pushes the manager image. `IMG` defaults to `ghcr.io/beskar7/manager:v0.15.1` |
+| `make docker-build docker-push IMG=...` | Builds and pushes the manager image. `IMG` defaults to `ghcr.io/beskar7/manager:v0.16.0` |
 | `make install` | Applies the CRDs to the cluster |
 | `make deploy IMG=...` | Applies CRDs, RBAC, the Deployment, the callback Service and the webhook configuration |
 | `make clusterctl-override VERSION=...` | Writes a clusterctl local repository from the current tree |
@@ -53,8 +53,8 @@ kubectl get pods -n capb7-system
 To try the clusterctl install path, build a local repository and install from it:
 
 ```bash
-make clusterctl-override VERSION=v0.15.1
-clusterctl init --infrastructure beskar7:v0.15.1
+make clusterctl-override VERSION=v0.16.0
+clusterctl init --infrastructure beskar7:v0.16.0
 ```
 
 This needs the provider listed in `~/.cluster-api/clusterctl.yaml` (see [Installation](installation.md)). The components reference the image under that tag, so push your build as that tag or add an `images:` override.

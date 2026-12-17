@@ -42,12 +42,12 @@ If it never gets there, `kubectl describe physicalhost server-01` shows the reas
 
 ## 3. Provision a node
 
-[`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k3s-node.yaml) is the whole single-node flow: a namespace, the Secrets, a `PhysicalHost`, a `Beskar7Cluster`, a `Cluster`, a `Machine` and a `Beskar7Machine`. You need the [inspector](https://github.com/beskar7/beskar7-inspector) on your boot server and a Kairos k3s image with its `sha256` digest (see [Building a target image](building-images.md)). The file creates its own credentials Secret and `PhysicalHost`. To reuse the ones from step 1, delete them from the file and use the same namespace.
+[`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k3s-node.yaml) is the whole single-node flow: a namespace, the Secrets, a `PhysicalHost`, a `Beskar7Cluster`, a `Cluster`, a `Machine` and a `Beskar7Machine`. You need the [inspector](https://github.com/beskar7/beskar7-inspector) on your boot server and a Kairos k3s image with its `sha256` digest (see [Building a target image](building-images.md)). The file creates its own credentials Secret and `PhysicalHost`. To reuse the ones from step 1, delete them from the file and use the same namespace.
 
 Download it and replace every `<...>` placeholder:
 
 ```bash
-curl -LO https://raw.githubusercontent.com/beskar7/beskar7/v0.15.1/examples/kairos-k3s-node.yaml
+curl -LO https://raw.githubusercontent.com/beskar7/beskar7/v0.16.0/examples/kairos-k3s-node.yaml
 kubectl apply -f kairos-k3s-node.yaml
 ```
 
@@ -71,5 +71,6 @@ kubectl logs -n capb7-system -l control-plane=controller-manager
 ## Next steps
 
 - [State management](state-management.md): host states and recovery.
+- [Cluster templates](cluster-templates.md): a whole cluster with one command.
 - [Troubleshooting](troubleshooting.md): common failures.
-- [Examples](https://github.com/beskar7/beskar7/tree/v0.15.1/examples): host selection, host pools, `ClusterClass`.
+- [Examples](https://github.com/beskar7/beskar7/tree/v0.16.0/examples): host selection, host pools, `ClusterClass`.

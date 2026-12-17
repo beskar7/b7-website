@@ -21,7 +21,7 @@ One Deployment, `capb7-controller-manager` in `capb7-system`, runs the controlle
 
 - Set `bootstrap.urlBase` to an address the hosts can reach. The default is a cluster-internal `.svc` name that PXE-booting hardware cannot resolve. List that address in `callback.externalNames` or `callback.externalIPs` so the serving certificate covers it.
 - If the management cluster has no interface on the provisioning network, run a callback-only manager there. See [iPXE Setup](ipxe-setup.md#management-cluster-off-the-provisioning-network-a-callback-only-instance).
-- Turn on the chart's NetworkPolicy (`networkPolicy.enabled: true`, off by default) or the `config/network-policy` component. It allows ingress on 9443, 8443, 8081 and 8082, and egress for DNS, the API server (443, 6443) and BMCs (8443, 80, 8000). To narrow egress to your BMC subnet, replace it with a full policy of your own, as in [`examples/security/production.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/security/production.yaml). A second policy cannot narrow the first. See [Security Configuration → NetworkPolicy](security/configuration.md#networkpolicy).
+- Turn on the chart's NetworkPolicy (`networkPolicy.enabled: true`, off by default) or the `config/network-policy` component. It allows ingress on 9443, 8443, 8081 and 8082, and egress for DNS, the API server (443, 6443) and BMCs (8443, 80, 8000). To narrow egress to your BMC subnet, replace it with a full policy of your own, as in [`examples/security/production.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/security/production.yaml). A second policy cannot narrow the first. See [Security Configuration → NetworkPolicy](security/configuration.md#networkpolicy).
 
 ## High availability and sizing
 
@@ -110,14 +110,14 @@ With `certManager.enabled: false` the chart generates a certificate valid for 10
 
 ### 4. Install
 
-Pin the chart version. It equals the release number without the `v`. Look it up in the [CHANGELOG](https://github.com/beskar7/beskar7/blob/v0.15.1/CHANGELOG.md).
+Pin the chart version. It equals the release number without the `v`. Look it up in the [CHANGELOG](https://github.com/beskar7/beskar7/blob/v0.16.0/CHANGELOG.md).
 
 ```bash
 helm repo add beskar7 https://beskar7.github.io/beskar7
 helm repo update
 
 helm install beskar7 beskar7/beskar7 \
-  --version 0.15.1 \
+  --version 0.16.0 \
   --namespace capb7-system \
   --create-namespace \
   --values values-production.yaml
@@ -126,7 +126,7 @@ helm install beskar7 beskar7/beskar7 \
 With kustomize, deploy an overlay from a checkout of the release tag. `make deploy` resolves the `${BESKAR7_BOOTSTRAP_URL_BASE:=…}` default in the manager's args. A plain `kubectl apply -k` hands the manager that string verbatim.
 
 ```bash
-make deploy IMG=ghcr.io/beskar7/manager:v0.15.1 DEPLOY_KUSTOMIZATION=config/overlays/large
+make deploy IMG=ghcr.io/beskar7/manager:v0.16.0 DEPLOY_KUSTOMIZATION=config/overlays/large
 ```
 
 When you write your own overlay (`test/contract/overlays_test.go` checks the shipped ones):
@@ -165,7 +165,7 @@ When you write your own overlay (`test/contract/overlays_test.go` checks the shi
 - Pin `targetImageDigest` to the SHA-256 of the exact image served at `targetImageURL`. The digest is the only integrity check, since the image may be served over plain HTTP. Or set `targetImageDigestURL` to a versioned checksum file that does not change after publication.
 - Serve the inspector (`vmlinuz` and `initrd.img` under `inspectionImageURL`) and the OS image from a server inside the provisioning network.
 - Pin the manager by chart version, not by image tag. The tag defaults to the chart's `appVersion`.
-- Use a Kairos image with a valid `#cloud-config` bootstrap. See [`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k3s-node.yaml) and [Building images](building-images.md).
+- Match the image to `targetImageLayout`: `Generic` for [cloud images](beskar7machine.md#cloud-images-targetimagelayout-generic), the default for Kairos. A Kairos image needs a valid Kairos `#cloud-config` bootstrap. See [`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k3s-node.yaml) and [Building images](building-images.md).
 
 ## Monitoring
 

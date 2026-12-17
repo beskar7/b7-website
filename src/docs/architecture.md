@@ -12,7 +12,7 @@ One manager binary runs the controllers, the `Beskar7Cluster` webhook and the ca
 
 | Component | What it does |
 |---|---|
-| `PhysicalHost` controller | Connects to the BMC, tracks power state and host state, stores the inspection report, and powers the host off when the object is deleted. It does not provision anything. See [State management](state-management.md). |
+| `PhysicalHost` controller | Connects to the BMC, tracks power state and host state, stores the inspection report, runs disk wipes and [onboarding runs](physicalhost.md#onboarding), and powers the host off when the object is deleted. It does not provision anything. See [State management](state-management.md). |
 | `Beskar7Machine` controller | Claims an `Available` host, boots it into the inspector, checks the report against `hardwareRequirements`, and sets `providerID` and readiness when the host is provisioned. On deletion it releases the host. See [Beskar7Machine](beskar7machine.md). |
 | `Beskar7Cluster` controller | Copies the control plane endpoint from the `Cluster` (or from its own spec) into status. Publishes the `topology.kubernetes.io/zone` values of the hosts as failure domains. See [Beskar7Cluster](beskar7cluster.md). |
 | `NodeProviderID` controller | Sets `providerID` on workload cluster Nodes. It acts only on clusters that opt in. See [Beskar7Machine → ProviderID & Node association](beskar7machine.md#providerid-node-association). |
@@ -51,7 +51,7 @@ Each phase of a provisioning run, from claim to a booted OS:
 4. The inspector brings up the NIC, probes the hardware and picks the target disk.
 5. The inspector posts its report to `/inspection`. The handler stores it in a ConfigMap and annotates the `PhysicalHost`. The `PhysicalHost` controller moves it into status.
 6. The `Beskar7Machine` controller checks the report against `minCPUCores`, `minMemoryGB` and `minDiskGB`. A miss fails the machine. A match moves the host to `Deploying`.
-7. The inspector fetches the bootstrap data from `/bootstrap`, streams the digest-pinned image to the disk and checks its SHA-256. It writes the bootstrap data into the image's `COS_OEM` partition.
+7. The inspector fetches the bootstrap data from `/bootstrap`, streams the digest-pinned image to the disk and checks its SHA-256. It writes the bootstrap data into the image's `COS_OEM` partition, or to a config drive with [`targetImageLayout: Generic`](beskar7machine.md#cloud-images-targetimagelayout-generic).
 8. The inspector posts `/provisioned` and reboots. The firmware boots the new OS directly, with no `kexec`.
 9. The host goes to `Ready`. The machine sets `providerID`, `status.ready` and `status.initialization.provisioned`, and the node joins the cluster.
 
@@ -84,4 +84,4 @@ A failed machine is not retried. Delete and recreate it. See [State management](
 
 - Metrics are served on `:8443` over HTTPS with a Kubernetes bearer token. See [Metrics](metrics.md).
 - Logs are structured and carry the host and machine names.
-- Events are emitted on the `PhysicalHost`: `AdoptedProvisionedClaim`, `DeletingClaimedHost`, and `CleaningStarted`, `CleaningBooted`, `CleaningFinished`, `CleaningFailed`, `CleaningSkipped` (see [PhysicalHost → Disk cleaning on release](physicalhost.md#disk-cleaning-on-release)). Other transitions show in conditions.
+- Events are emitted on the `PhysicalHost`: `AdoptedProvisionedClaim`, `DeletingClaimedHost`, and `CleaningStarted`, `CleaningBooted`, `CleaningFinished`, `CleaningFailed`, `CleaningSkipped` and `CleaningRequestIgnored` (see [PhysicalHost → Disk cleaning on release](physicalhost.md#disk-cleaning-on-release)), and `OnboardingStarted`, `OnboardingBooted`, `OnboardingFinished`, `OnboardingTimedOut`, `OnboardingFailed` and `OnboardingRequestIgnored` (see [PhysicalHost → Onboarding](physicalhost.md#onboarding)). Other transitions show in conditions.

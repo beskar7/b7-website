@@ -76,7 +76,7 @@ manager \
 
 The instance needs:
 
-- **Its own identity, with only the callback permissions.** Do not reuse the manager's ServiceAccount, which can change Secrets. `config/rbac/callback-only` is not in the default install. It ships a ServiceAccount `capb7-callback` in `capb7-system` and a namespaced Role that grants exactly what the handlers use. The instance `get`s Secrets live by name and never lists or watches them. From a checkout at the [release tag](https://github.com/beskar7/beskar7/tree/v0.15.1/config/rbac/callback-only), apply the ServiceAccount once and the Role in every namespace that `--watch-namespaces` lists:
+- **Its own identity, with only the callback permissions.** Do not reuse the manager's ServiceAccount, which can change Secrets. `config/rbac/callback-only` is not in the default install. It ships a ServiceAccount `capb7-callback` in `capb7-system` and a namespaced Role that grants exactly what the handlers use. The instance `get`s Secrets live by name and never lists or watches them. From a checkout at the [release tag](https://github.com/beskar7/beskar7/tree/v0.16.0/config/rbac/callback-only), apply the ServiceAccount once and the Role in every namespace that `--watch-namespaces` lists:
 
     ```bash
     kubectl apply -k config/rbac/callback-only
@@ -262,7 +262,7 @@ iPXE expands `${net0/mac}` inside scripts but not in the DHCP filename, so the f
 
 ### Inspector files
 
-Each [beskar7-inspector release](https://github.com/beskar7/beskar7-inspector/releases) publishes `vmlinuz`, `initrd.img`, `sha256sums.txt` and a cosign bundle. Controller `v0.15.1` speaks contract `v4.6`, which is additive, so any `v4.x` inspector works.
+Each [beskar7-inspector release](https://github.com/beskar7/beskar7-inspector/releases) publishes `vmlinuz`, `initrd.img`, `sha256sums.txt` and a cosign bundle. Controller `v0.16.0` speaks contract `v5`. Use inspector `v0.8.0` or later. Any `v4.x` inspector still works for Kairos images, but not for [cloud images](beskar7machine.md#cloud-images-targetimagelayout-generic).
 
 ```bash
 REL=https://github.com/beskar7/beskar7-inspector/releases/latest/download
@@ -284,7 +284,7 @@ spec:
 
 ### Target image
 
-Put a Kairos whole-disk raw image (not a tar.gz or ISO) under `/var/www/boot/images/` and pin it. To build one, see [Building a target image](building-images.md).
+Put a whole-disk raw image (not a tar.gz, ISO or qcow2) under `/var/www/boot/images/` and pin it. To build a Kairos one, see [Building a target image](building-images.md). For Ubuntu and other cloud images, see [Cloud images](beskar7machine.md#cloud-images-targetimagelayout-generic).
 
 ```bash
 sha256sum /var/www/boot/images/kairos-v3.x.y.raw

@@ -1,6 +1,6 @@
 # Security
 
-What beskar7 v0.15.1 protects and how. The table gives each control in one line. The sections below it cover the four that need a decision from you.
+What beskar7 v0.16.0 protects and how. The table gives each control in one line. The sections below it cover the four that need a decision from you.
 
 Setup is in [Configuration](configuration.md), roles in [RBAC hardening](rbac-hardening.md), failures in [Troubleshooting](troubleshooting.md).
 
@@ -91,6 +91,8 @@ With the chart's NetworkPolicy, egress to TCP 443 and 6443 is already open. For 
 
 - No password-strength policy and no automatic credential rotation. Rotate the Secret yourself. The reconciler picks up the change.
 - A host can be re-pointed to another BMC that its Secret's `bmc-addresses` lists. The credentials still go only to listed addresses, but the host then drives the wrong machine. There is no `PhysicalHost` webhook, so limit who can patch `PhysicalHost` objects.
+- With [`targetImageLayout: Generic`](../beskar7machine.md#cloud-images-targetimagelayout-generic), the join secret is in `user-data` on a config drive with no file permissions. Root on the installed OS, or anyone with the disk, can read it. It stays after the first boot. A `Metadata` wipe on release zeroes the whole drive.
+- Whoever can edit a `PhysicalHost` picks the inspector of its [onboarding run](../physicalhost.md#onboarding), and so the report that `hardwareRequirements.matchAt: Claim` trusts. Limit that right to operators.
 - Nothing checks that a `targetImageDigestURL` file stays unchanged or was published by the image's publisher.
 - No CIS, NIST, SOC 2 or ISO 27001 audit has been done, and the chart ships no scanning job.
 

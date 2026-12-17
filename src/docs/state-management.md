@@ -14,11 +14,14 @@ The states a `PhysicalHost` moves through, what triggers each move, and how to r
 | `Ready` | The inspector's provisioned callback arrived. `providerID`, `status.ready` and `status.initialization.provisioned` are set on the machine. |
 | `Cleaning` | A released host with `spec.cleaning.mode: Metadata` is wiping its disks. Never claimable. See [PhysicalHost → Disk cleaning on release](physicalhost.md#disk-cleaning-on-release). |
 | `Error` | See `status.errorMessage`. An unreachable BMC clears by itself. A failed provisioning run (inspection timeout, `/provision-failed`) does not: a claimed host keeps it until it is released. |
-| `Unknown`, `Enrolling`, `Onboarding` | Defined in the API. The controller never sets them in v0.15.1. |
+| `Onboarding` | An unclaimed host is in an onboarding run, which reports its hardware before any claim. Never claimable. See [PhysicalHost → Onboarding](physicalhost.md#onboarding). |
+| `Unknown`, `Enrolling` | Defined in the API. The controller never sets them in v0.16.0. |
 
 ## State diagram
 
 --8<-- "host-states.svg"
+
+The diagram leaves out `Onboarding`, which an `Available` host enters and leaves without a claim.
 
 - **Release** happens when the `Beskar7Machine` is deleted and `spec.consumerRef` is cleared. The host is `Available` again, or goes through `Cleaning` first with `spec.cleaning.mode: Metadata`.
 - **A failed run** puts a claimed host in `Error`. It keeps that `Error`, through any later BMC failure, until it is released.
@@ -48,6 +51,11 @@ The states a `PhysicalHost` moves through, what triggers each move, and how to r
 | `Cleaning` | `Error` (held) | `/clean-failed`, or no report within `--cleaning-timeout`. The host never becomes `Available` by itself. |
 | `Error` (held after cleaning) | `Cleaning` | A new, non-empty `spec.cleaning.request`. |
 | `Cleaning`, `Error` (held) | `Available` | `spec.cleaning.mode: Disabled` (`HostCleaned=False`, reason `CleaningSkipped`). |
+
+| `Available` | `Onboarding` | A new, non-empty `spec.inspection.request` on an unclaimed host whose BMC answers. |
+| `Onboarding` | `Available` | The report is applied and the host is forced off. Also without a report: `--onboarding-timeout`, a BMC that refuses the boot, or `spec.inspection` removed. |
+| `Onboarding` | unchanged | Any BMC fault. The host leaves only once the BMC has forced it off. |
+| `Onboarding` | `InUse` | Someone set `spec.consumerRef` by hand. The run ends with no power action. |
 
 ## Atomic claim
 
@@ -132,6 +140,16 @@ After `--deployment-timeout` the machine fails with `DeploymentTimedOut`. Common
 
 Delete and recreate the `Beskar7Machine`. A fresh run starts with a new nonce and token.
 
+### Stuck in `Onboarding`
+
+A run ends within `--onboarding-timeout` (default 10m) of its boot, but only once the BMC answers. Check `RedfishConnectionReady`, then:
+
+```bash
+kubectl get physicalhost <name> -o jsonpath='{.status.inspection}'
+```
+
+A paused host waits until it is unpaused. Removing `spec.inspection` ends the run.
+
 ### Stuck in `Error`
 
 `status.errorMessage` says why.
@@ -171,6 +189,7 @@ kubectl patch physicalhost <name> --type=merge -p '{"metadata":{"finalizers":[]}
 
 - `RedfishConnectionReady`: BMC connectivity. `True` with `RedfishConnected`. `False (BMCUnreachable)` is the one `False` that clears by itself.
 - `HostAvailable`: `True` when no consumer holds the host, `False (HostClaimed)` while `spec.consumerRef` is set.
+- `HardwareInventoried`: an onboarding run produced a report. Present only with `spec.inspection`.
 - `HostInspected`: the inspection report is stored. `False (HostReleased)` after a release.
 
 All reasons are in [PhysicalHost → Conditions](physicalhost.md#conditions). Events:

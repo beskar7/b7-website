@@ -60,7 +60,7 @@ The allowable targets must include `Pxe`. A `PhysicalHost` that reaches `Availab
 
 After the BMC points the host at the network, everything runs inside the [inspector](https://github.com/beskar7/beskar7-inspector). It brings up a NIC to call the controller back, reports the hardware, and writes the image to a disk. It can only use hardware it ships drivers for.
 
-Use inspector `v0.3.4` or later on physical servers. Earlier releases shipped only `virtio`, `e1000` and `e1000e` NIC drivers and no `nvme` or `sd_mod`, so most physical servers found no NIC and no disks. Your boot server serves its own copy of `vmlinuz` and `initrd.img`, so an old copy keeps booting until you replace it. Take the new pair from the [inspector releases](https://github.com/beskar7/beskar7-inspector/releases) or from `ghcr.io/beskar7/beskar7-inspector:contract-v<N>`. The tag names the contract your controller speaks (`v4.6` for beskar7 `v0.15.1`; see [Upgrading](upgrading.md#matching-the-inspector-to-the-controller)).
+Use inspector `v0.3.4` or later on physical servers. Earlier releases shipped only `virtio`, `e1000` and `e1000e` NIC drivers and no `nvme` or `sd_mod`, so most physical servers found no NIC and no disks. Your boot server serves its own copy of `vmlinuz` and `initrd.img`, so an old copy keeps booting until you replace it. Take the new pair from the [inspector releases](https://github.com/beskar7/beskar7-inspector/releases) or from `ghcr.io/beskar7/beskar7-inspector:contract-v<N>`. The tag names the contract your controller speaks (`v5` for beskar7 `v0.16.0`; see [Upgrading](upgrading.md#matching-the-inspector-to-the-controller)).
 
 ### Supported drivers
 

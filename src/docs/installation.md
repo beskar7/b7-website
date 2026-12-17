@@ -24,7 +24,7 @@ Hosts reach the callback server on `:8082` while they PXE-boot, before they join
     ```bash
     helm repo add beskar7 https://beskar7.github.io/beskar7
     helm repo update
-    helm install beskar7 beskar7/beskar7 --version 0.15.1 \
+    helm install beskar7 beskar7/beskar7 --version 0.16.0 \
       --namespace capb7-system --create-namespace
     ```
 
@@ -33,7 +33,7 @@ Hosts reach the callback server on `:8082` while they PXE-boot, before they join
     To expose the callback server to the provisioning network at install time:
 
     ```bash
-    helm install beskar7 beskar7/beskar7 --version 0.15.1 \
+    helm install beskar7 beskar7/beskar7 --version 0.16.0 \
       --namespace capb7-system --create-namespace \
       --set callback.service.type=LoadBalancer \
       --set bootstrap.urlBase=https://beskar7.example.com:8082 \
@@ -63,12 +63,12 @@ Hosts reach the callback server on `:8082` while they PXE-boot, before they join
 
     This install creates the `capb7-system` namespace, a `ClusterIP` Service `capb7-controller-manager` on `:8082`, and a cert-manager `Certificate` named `capb7-serving-cert`. To expose the callback server, patch the Service to `LoadBalancer` or `NodePort`, or put an Ingress in front. Then add the external name to the `Certificate`'s `spec.dnsNames` or `spec.ipAddresses`. If the management cluster has no route to the provisioning network, run a [callback-only manager](ipxe-setup.md#management-cluster-off-the-provisioning-network-a-callback-only-instance) there instead.
 
-    To install a build from a source checkout, run `make clusterctl-override VERSION=v0.15.1` in the [beskar7 repository](https://github.com/beskar7/beskar7). It writes `~/.cluster-api/overrides/infrastructure-beskar7/v0.15.1/`, and `clusterctl init --infrastructure beskar7:v0.15.1` then uses it offline.
+    To install a build from a source checkout, run `make clusterctl-override VERSION=v0.16.0` in the [beskar7 repository](https://github.com/beskar7/beskar7). It writes `~/.cluster-api/overrides/infrastructure-beskar7/v0.16.0/`, and `clusterctl init --infrastructure beskar7:v0.16.0` then uses it offline.
 
 === "Manifest"
 
     ```bash
-    kubectl apply -f https://github.com/beskar7/beskar7/releases/download/v0.15.1/beskar7-manifests-v0.15.1.yaml
+    kubectl apply -f https://github.com/beskar7/beskar7/releases/download/v0.16.0/beskar7-manifests-v0.16.0.yaml
     ```
 
     This applies the CRDs, RBAC and the controller Deployment into `capb7-system`, with the default `bootstrap.urlBase`. Do not apply `infrastructure-components.yaml` directly. It keeps `${…}` placeholders for `clusterctl` to fill in.
@@ -84,7 +84,7 @@ The controller pod should be `Running` within a minute, and the `Certificate` `R
 
 ## Configuration
 
-For all Helm values, see [`values.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/charts/beskar7/values.yaml).
+For all Helm values, see [`values.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/charts/beskar7/values.yaml).
 
 | Value | What it does |
 |---|---|
@@ -94,6 +94,7 @@ For all Helm values, see [`values.yaml`](https://github.com/beskar7/beskar7/blob
 | `callback.service.externalTrafficPolicy` | Set `Local` to keep each host's real source address. See [rate limiting](ipxe-setup.md#preserve-the-client-address-or-the-rate-limiter-will-bite). |
 | `watchNamespaces` | Limit the manager to these namespaces. Empty watches all. |
 | `networkPolicy.enabled` | Restrict traffic to the manager. Off by default. |
+| `onboarding.timeout` | How long an [onboarding run](physicalhost.md#onboarding) may take. Default `10m`. |
 | `hostPools.enabled` | Allow claims across namespaces through a [`PhysicalHostPool`](physicalhostpool.md). |
 | `certManager.enabled` | `false` uses a self-signed serving certificate generated once. |
 
@@ -161,4 +162,5 @@ The `beskar7-inspector` boot files (`vmlinuz`, `initrd.img`) ship with `sha256su
 
 - [Quick start](quick-start.md): enrol a host and provision a node.
 - [iPXE setup](ipxe-setup.md): DHCP and the boot server.
+- [Cluster templates](cluster-templates.md): generate a whole cluster with clusterctl.
 - [Concepts](introduction.md): the CRD kinds.

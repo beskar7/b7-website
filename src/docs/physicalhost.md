@@ -47,7 +47,7 @@ spec:
 | `cleaning.mode` | `Disabled` (default) or `Metadata`. See [Disk cleaning](#disk-cleaning-on-release). |
 | `cleaning.request` | New non-empty value retries a failed wipe. |
 | `inspector.console` | Kernel consoles for the inspector. See [Inspector console](#inspector-console). |
-| `inspection.imageURL`, `inspection.request` | Onboarding: inspect an unclaimed host before any claim. The API exists; the controller does not start onboarding runs in v0.15.1. |
+| `inspection.imageURL`, `inspection.request` | Inspect an unclaimed host before any claim. See [Onboarding](#onboarding). |
 
 ## Status
 
@@ -113,6 +113,8 @@ Setting `caBundleSecretRef` together with `insecureSkipVerify: true` gives `Inse
 | `Error` after a failed run | stays | A claimed host keeps this error until release. |
 | any claimed state | `Available` | The machine is deleted and `cleaning.mode` is `Disabled`. |
 | any claimed state | `Cleaning` | The machine is deleted and `cleaning.mode` is `Metadata`. |
+| `Available` | `Onboarding` | A new `inspection.request` on an unclaimed host. |
+| `Onboarding` | `Available` | The report is applied, the run times out, the BMC refuses the boot, or `spec.inspection` is removed. |
 | `Cleaning` | `Available` | The inspector posts `/api/v1/cleaned` and the host is powered off. |
 | `Cleaning` | `Error` | `/clean-failed`, or `--cleaning-timeout`. Held until a new `cleaning.request` or `cleaning.mode: Disabled`. |
 
@@ -138,7 +140,7 @@ A run that reports `/clean-failed`, or says nothing within `--cleaning-timeout` 
 kubectl patch physicalhost <host> --type merge -p '{"spec":{"cleaning":{"request":"retry-'"$(date +%s)"'"}}}'
 ```
 
-A request starts a run only when the host is held after a failed run. At any other time it is just copied to `status.cleaning.observedRequest`.
+A request starts a run only when the host is held after a failed run. At any other time it is copied to `status.cleaning.observedRequest`, and a `CleaningRequestIgnored` warning event says why.
 
 Without `--cleaning-image-url` (chart value `cleaning.imageURL`), a host with `Metadata` waits in `Cleaning` with `CleaningNotConfigured`.
 
@@ -147,6 +149,40 @@ Other cases:
 - An unclaimed host with `Metadata` and no state is wiped once before it is first `Available`. That covers a new host and a host moved by `clusterctl move`, which drops `status`.
 - Setting `Metadata` on an `Available` host does not wipe it. The wipe runs at its next release. A pool member is the exception: a pool claims only hosts with `HostCleaned=True`, so it is wiped once ([PhysicalHostPool](physicalhostpool.md)).
 - A wipe drops `status.inspectionReport`. `hardwareRequirements.matchAt: Claim` then matches nothing until a new report exists.
+
+## Onboarding
+
+An onboarding run inspects an `Available`, unclaimed host, so its hardware is on `status.inspectionReport` before any machine claims it. Use it for inventory, or so that a machine with [`hardwareRequirements.matchAt: Claim`](beskar7machine.md#matching-hardware-at-claim-hardwarerequirementsmatchat-claim) has a report to match. It writes nothing to the disks.
+
+```yaml
+spec:
+  inspection:
+    imageURL: https://boot-server.example.com/inspector   # inspector at contract v4.5 or later
+    request: "2026-12-17"                                 # any new value starts one run
+```
+
+1. The host goes to `Onboarding`. No machine can claim it. `HostAvailable` and `HardwareInventoried` are `False` (`OnboardingInProgress`).
+2. The controller mints credentials for the run, sets a one-time PXE boot and powers the host on, or restarts it.
+3. The inspector boots in inspect mode, posts its report and powers off.
+4. The controller stores the report, forces the host off and makes it `Available` again, with `HardwareInventoried=True`.
+
+A run always ends with the host `Available`. When it ends without a report, an earlier report stays:
+
+| Outcome | `HardwareInventoried` reason | `status.inspection.phase` |
+|---|---|---|
+| No report within `--onboarding-timeout` (default `10m`, chart value `onboarding.timeout`). An inspector older than contract `v4.5` always ends here. | `OnboardingTimedOut` | `Timeout` |
+| The BMC refused the PXE boot or the power-on. | `OnboardingFailed` | `Failed` |
+| You removed `spec.inspection` during the run. | condition removed | `Failed` |
+
+The controller never retries. Set a new `request` to try again.
+
+- **Ignored requests.** A new `request` on a host that is claimed, being cleaned, held after a failed wipe, or already in a run never starts one later. The controller copies it to `status.inspection.observedRequest` and emits an `OnboardingRequestIgnored` warning event with the reason.
+- **BMC outage.** The host stays `Onboarding` until the BMC answers, because the controller has to force it off first.
+- **Wipes.** A cleaning run drops the report (`HardwareInventoried=False`, `ReportCleared`). Set a new `request` after it to get a new one.
+- **Paused hosts** start no run.
+- **`clusterctl move`** drops `status`, so a host with a `request` runs once more on the target. Clear `request` before the move if you don't want that.
+
+Whoever can edit a `PhysicalHost` picks the inspector, and with it the report. Give that right to operators only.
 
 ## Inspector console
 
@@ -159,7 +195,7 @@ spec:
 ```
 
 - `/boot` adds one `console=` per entry, in order, at the end of the kernel line. The last one is `/dev/console`.
-- It applies to a claim's boot and a cleaning boot. The onboarding boot is not rendered in v0.15.1.
+- It applies to a claim's boot, a cleaning boot and an onboarding boot.
 - At most 4 entries. Each is a device such as `tty0`, `ttyS1`, `ttyAMA0` or `hvc0`, optionally with serial options like `,115200n8`. The API server refuses anything else, and `/boot` checks again.
 - The field is per host because serial-over-LAN is on `ttyS0` or `ttyS1` depending on the vendor.
 - The kernel writes to every listed console. beskar7-inspector v0.7.0 and later do too. Older inspectors write only to `/dev/console`, so list the console you watch last.
@@ -182,9 +218,9 @@ The Secret's `purpose` key decides which routes the token opens:
 |---|---|---|
 | none, or `provision` | `consumer`, the claiming machine | `/boot`, `/inspection`, `/bootstrap`, `/network-data`, `/provisioned`, `/provision-failed` |
 | `clean` | nothing (unclaimed `Cleaning` host) | `/boot`, `/cleaned`, `/clean-failed` |
-| `inspect` | `run-id` equal to `status.inspection.runID` | `/inspection` |
+| `inspect` | `run-id` equal to `status.inspection.runID` (unclaimed `Onboarding` host) | `/boot`, `/inspection` |
 
-Only a claim's token gets a 200 from `/bootstrap`, where the join secret is. A claim's Secret is written without `purpose` for now. Nothing mints `inspect` credentials in v0.15.1.
+Only a claim's token gets a 200 from `/bootstrap`, where the join secret is. A claim's Secret is written without `purpose`.
 
 The old `bootstrap-url`, `bootstrap-token` and `boot-nonce` annotations are retired. The reconciler removes them without reading them.
 
@@ -211,11 +247,11 @@ The callback handler never writes the host's status. It stores the validated rep
 | Type | Meaning | True reason | Other reasons |
 |---|---|---|---|
 | `RedfishConnectionReady` | The BMC answers and accepts the credentials. | `RedfishConnected` | `BMCUnreachable` (network level, retried every 15 s, a holding machine waits), `CredentialsNotAuthorized` ([see above](#binding-the-credentials-to-their-bmc), a holding machine waits), `MissingCredentials`, `RedfishConnectionFailed`, `RedfishQueryFailed`, `InsecureCABundleConflict`, `CABundleFetchFailed` |
-| `HostAvailable` | Nobody holds the host. Follows the claim only. | `HostAvailable` | `HostClaimed`, `HostCleaning`, `CleaningFailed`, `CleaningTimedOut` |
+| `HostAvailable` | Nobody holds the host. Follows the claim only. | `HostAvailable` | `HostClaimed`, `HostCleaning`, `CleaningFailed`, `CleaningTimedOut`, `OnboardingInProgress` |
 | `HostInspected` | A report is stored. | `HostInspected` | `HostReleased` |
 | `NetworkDataReady` | The `networkDataSecretRef` Secret can be served. Present while the field is set. | `NetworkDataAvailable` | `NetworkDataSecretNotFound`, `NetworkDataNotAuthorized`, `NetworkDataInvalid`, `NetworkDataStale`. While not `True`, no machine claims the host. |
 | `HostCleaned` | A released `Metadata` host was wiped. Present from release until the next claim. | `HostCleaned` | `CleaningPending`, `CleaningInProgress`, `CleaningFailed`, `CleaningTimedOut`, `CleaningNotConfigured`, `CleaningSkipped`. See [Disk cleaning](#disk-cleaning-on-release). |
-| `HardwareInventoried` | An onboarding run produced a report. Present only with `spec.inspection`. | `InventoryComplete` | `OnboardingInProgress`, `OnboardingTimedOut`, `OnboardingFailed`. Not set in v0.15.1. |
+| `HardwareInventoried` | An onboarding run produced a report. Present only with `spec.inspection`. | `InventoryComplete` | `OnboardingInProgress`, `OnboardingTimedOut`, `OnboardingFailed`, `ReportCleared`. See [Onboarding](#onboarding). |
 
 ## Moving hosts with clusterctl
 

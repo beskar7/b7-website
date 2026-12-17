@@ -60,9 +60,9 @@ theme:
     - toc.follow
 
 extra:
-  beskar7_version: v0.15.1
-  inspector_version: v0.7.0
-  contract_version: v4.6
+  beskar7_version: v0.16.0
+  inspector_version: v0.8.0
+  contract_version: v5
   generator: false
   social:
     - icon: fontawesome/brands/github
@@ -142,6 +142,7 @@ nav:
       - Boot infrastructure:
           - iPXE setup: docs/ipxe-setup.md
           - Building a target image: docs/building-images.md
+          - Cluster templates: docs/cluster-templates.md
           - Hardware compatibility: docs/hardware-compatibility.md
       - Operating:
           - Advanced usage: docs/advanced-usage.md
