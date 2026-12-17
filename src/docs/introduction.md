@@ -104,7 +104,7 @@ beskar7 lets Cluster API create Kubernetes nodes on bare-metal servers. You regi
           values: [team-a]
     ```
 
-The full, lab-tested set (namespace, Secrets, `Cluster`, `Machine` and bootstrap data) is [`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k3s-node.yaml).
+The full, lab-tested set (namespace, Secrets, `Cluster`, `Machine` and bootstrap data) is [`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k3s-node.yaml).
 
 ## How a node is provisioned
 
@@ -113,10 +113,12 @@ The full, lab-tested set (namespace, Secrets, `Cluster`, `Machine` and bootstrap
 1. Cluster API creates a `Beskar7Machine`. It claims an `Available` host that matches its `hostSelector` and failure domain. The host is now `InUse`.
 2. beskar7 tells the BMC to boot from the network once, and powers the host on. The host boots the inspector over iPXE (`Inspecting`).
 3. The inspector reports the CPUs, memory, disks and NICs. If the host is smaller than `hardwareRequirements`, the machine fails with `HardwareRequirementsNotMet`.
-4. The inspector downloads your image, checks its SHA-256 against `targetImageDigest`, writes it to disk and adds the node's bootstrap data (`Deploying`).
+4. The inspector downloads your image, checks its SHA-256 against `targetImageDigest`, writes it to disk and adds the node's bootstrap data (`Deploying`). The image can be Kairos, or a cloud image such as Ubuntu with [`targetImageLayout: Generic`](beskar7machine.md#cloud-images-targetimagelayout-generic).
 5. The host reboots into its OS and joins the cluster (`Ready`).
 
 When the machine is deleted the host goes back to `Available`, after wiping its disks if you set `spec.cleaning.mode: Metadata`.
+
+You can also inspect a host before any machine claims it, with an [onboarding run](physicalhost.md#onboarding).
 
 ## Next
 

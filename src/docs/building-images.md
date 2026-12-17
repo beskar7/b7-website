@@ -1,5 +1,7 @@
 # Building a target image
 
+This page is about Kairos images. Ubuntu, Debian and RHEL-like cloud images work too, without these steps: see [Beskar7Machine → Cloud images](beskar7machine.md#cloud-images-targetimagelayout-generic).
+
 beskar7 does not build images. It writes a whole-disk image to the host and injects the per-host cloud-config into the image's `COS_OEM` partition. This page shows how to build one with the Kairos tooling, and the step the tooling skips: adding beskar7's stages to `COS_OEM`.
 
 These steps ran as written on 2026-09-08 with the tool digests shown. They produced the images behind the k3s and k0s runs cited in [Beskar7Machine → ProviderID & Node association](beskar7machine.md#providerid-node-association).
@@ -60,7 +62,7 @@ sudo docker run --rm --privileged -v "$PWD:/output" \
   /output/rootfs /output/kairos.raw /output/cloud-config.yaml
 ```
 
-The third argument is required. Without it the build writes no `01_reset.yaml` or `90_custom.yaml`, and the image sticks at `cos-recovery login:`. This path built the image behind [`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k3s-node.yaml).
+The third argument is required. Without it the build writes no `01_reset.yaml` or `90_custom.yaml`, and the image sticks at `cos-recovery login:`. This path built the image behind [`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k3s-node.yaml).
 
 ## Add the beskar7 stages to `COS_OEM`
 
@@ -68,9 +70,9 @@ The stages are yip configs and must be separate files in `/oem`. A `#cloud-confi
 
 | Stage | Path in `COS_OEM` | Distro | What it does |
 |---|---|---|---|
-| [`kairos-providerid-stage.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-providerid-stage.yaml) | `/oem/10_beskar7_providerid.yaml` | k3s | Turns `/oem/beskar7/provider-id` into the kubelet `--provider-id`. |
-| [`kairos-k0s-providerid-stage.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k0s-providerid-stage.yaml) | `/oem/10_beskar7_providerid.yaml` | k0s | Patches `Node.spec.providerID` from the same file once the node registers. |
-| [`kairos-k0s-start-gate.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k0s-start-gate.yaml) | `/oem/05_beskar7_k0s_gate.yaml` | k0s | **Required for k0s.** Stops k0s starting on the install boot or before its arguments exist. |
+| [`kairos-providerid-stage.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-providerid-stage.yaml) | `/oem/10_beskar7_providerid.yaml` | k3s | Turns `/oem/beskar7/provider-id` into the kubelet `--provider-id`. |
+| [`kairos-k0s-providerid-stage.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k0s-providerid-stage.yaml) | `/oem/10_beskar7_providerid.yaml` | k0s | Patches `Node.spec.providerID` from the same file once the node registers. |
+| [`kairos-k0s-start-gate.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k0s-start-gate.yaml) | `/oem/05_beskar7_k0s_gate.yaml` | k0s | **Required for k0s.** Stops k0s starting on the install boot or before its arguments exist. |
 
 An image is k3s or k0s, so it carries one `10_beskar7_providerid.yaml`. The `05_` and `10_` prefixes run the stages before the inspector's `99_beskar7.yaml`.
 
@@ -110,12 +112,12 @@ Rebuilding changes the digest. A `Beskar7MachineTemplate` that still carries the
 
 ## k0s: the start gate
 
-A k0s control plane does not form without [`kairos-k0s-start-gate.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k0s-start-gate.yaml) in the image. Two things go wrong without it:
+A k0s control plane does not form without [`kairos-k0s-start-gate.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k0s-start-gate.yaml) in the image. Two things go wrong without it:
 
 1. **The install boot joins the cluster.** The recovery system applies the cloud-config and starts `k0scontroller` with the join token. A joining control-plane node becomes a voting etcd member about 20 s before its own kernel exists, then the installer reboots it. Two members with one dead voter lose quorum for good: the init node logs `ReadIndex response took too long` and every later join hangs. k3s survives because it joins as a learner.
 2. **The first start races the arguments.** The Kairos k0s provider starts k0s, then writes its arguments a few seconds later. The arguments won three boots out of five. A bare `k0s controller` initialises a cluster of its own, and k0s never joins once a CA exists. A lost race means re-provisioning the host.
 
-The gate adds three `ConditionPathExists=` lines to `k0scontroller.service` and `k0sworker.service` at the `initramfs` stage. k0s then never starts in a recovery or live boot, and never before `/etc/k0s/.capi-args-ready` exists. **cluster-api-provider-kairos** writes that marker as the last of its `write_files`, from commit `3698d55` on its `fix/generic-infrastructure-provider` branch. No released version writes it yet. A gated image with a provider that does not write the marker never starts k0s.
+The gate adds three `ConditionPathExists=` lines to `k0scontroller.service` and `k0sworker.service` at the `initramfs` stage. k0s then never starts in a recovery or live boot, and never before `/etc/k0s/.capi-args-ready` exists. **cluster-api-provider-kairos** writes that marker as the last of its `write_files`. A gated image with a provider that does not write the marker never starts k0s.
 
 With the gate in place, the validating run showed one k0s start per node on the active boot, no restarts, one join attempt, and a `KairosControlPlane` at 3/3 with `EtcdHealthy=True`.
 

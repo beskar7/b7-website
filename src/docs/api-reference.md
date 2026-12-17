@@ -28,7 +28,7 @@ This page is the overview. For every field with its type, default and validation
 
 #### `spec.networkDataSecretRef`
 
-Name of a Secret in the host's namespace with the installed OS's network config in the `networkData` key (cloud-init `network-config` v2 by convention, at most 64 KiB). The inspector writes it to `/oem/beskar7/network-data` and the image decides how to apply it. It needs inspector `v0.4.0` or later; an older inspector never fetches it.
+Name of a Secret in the host's namespace with the installed OS's network config in the `networkData` key (cloud-init `network-config` v2 by convention, at most 64 KiB). On a Kairos image the inspector writes it to `/oem/beskar7/network-data` and the image decides how to apply it. With [`targetImageLayout: Generic`](beskar7machine.md#cloud-images-targetimagelayout-generic) it becomes the config drive's `network-config`, which cloud-init applies. It needs inspector `v0.4.0` or later; an older inspector never fetches it.
 
 The Secret must carry these annotations:
 
@@ -47,7 +47,7 @@ While `NetworkDataReady` is not `True`, no machine claims the host. A machine al
 
 `kubectl get beskar7machine` shows `Cluster`, `Machine`, `Phase` and `Age`. See [Beskar7Machine](beskar7machine.md).
 
-`Beskar7MachineSpec` requires exactly one of `targetImageDigest` and `targetImageDigestURL`. A CEL rule refuses both or neither, and `Beskar7MachineTemplate` enforces the same rule.
+`Beskar7MachineSpec` requires exactly one of `targetImageDigest` and `targetImageDigestURL`. A CEL rule refuses both or neither, and `Beskar7MachineTemplate` enforces the same rule. `targetImageLayout` and `poolRef` are immutable on a `Beskar7Machine`, not on a template.
 
 ## Beskar7MachineTemplate
 
@@ -87,8 +87,9 @@ There are no `failureReason` or `failureMessage` fields. A terminal failure is `
 
 | Field | Values |
 |---|---|
-| `PhysicalHost.status.state` | `Available`, `InUse`, `Inspecting`, `Deploying`, `Ready`, `Cleaning`, `Error`. Empty until the first BMC contact. `Unknown`, `Enrolling` and `Onboarding` are defined but never set. See [State management](state-management.md). |
+| `PhysicalHost.status.state` | `Available`, `InUse`, `Inspecting`, `Deploying`, `Ready`, `Cleaning`, `Onboarding`, `Error`. Empty until the first BMC contact. `Unknown` and `Enrolling` are defined but never set. See [State management](state-management.md). |
 | `PhysicalHost.status.inspectionPhase` | `Pending`, `Booting`, `InProgress`, `Complete`, `Failed`, `Timeout`. The controller writes `Booting`, `Complete` and `Timeout`. |
+| `PhysicalHost.status.inspection.phase` | `Pending`, `Booting`, `Complete`, `Timeout`, `Failed`, for the last onboarding run. See [Onboarding](physicalhost.md#onboarding). |
 | `Beskar7Machine.status.phase` | `Pending`, `Inspecting`, `Provisioning`, `Provisioned`, `Failed`. `Provisioning` means the host is `Deploying`. |
 
 ## Labels and annotations you set
@@ -129,4 +130,4 @@ metadata:
 
 - [State management](state-management.md)
 - [Architecture](architecture.md)
-- [Examples](https://github.com/beskar7/beskar7/tree/v0.15.1/examples)
+- [Examples](https://github.com/beskar7/beskar7/tree/v0.16.0/examples)

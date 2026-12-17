@@ -33,6 +33,7 @@ Namespaced, category `cluster-api`. `clusterctl move` moves a machine through it
 | `targetImageURL` | string | required | The whole-disk raw OS image. Matches `^https?://[^\s]+$`. |
 | `targetImageDigest` | string | | `sha256:<64 hex>` of the image. The inspector refuses a mismatch ([inspector contract](inspector-contract.md) §8.1). |
 | `targetImageDigestURL` | string | | HTTPS URL of a checksum file, instead of the digest. Max 2048 characters. See [below](#naming-the-digest-by-url-targetimagedigesturl). |
+| `targetImageLayout` | `Kairos` or `Generic` | `Kairos` | Where the per-host data goes on the disk. `Generic` is for cloud images. Immutable on a machine. See [below](#cloud-images-targetimagelayout-generic). |
 | `targetDisk` | string | smallest eligible disk | Disk to write to, by kernel name (`/dev/nvme0n1`, `sda`). `/dev/disk/by-id` paths do not work: the inspector has no udev. The inspector aborts if the disk is not eligible. |
 | `staticIP` | string | DHCP | Static address for the provisioning NIC, as `<ip>::<gw>:<mask>[:<dns>]`, for example `192.168.150.10::192.168.150.1:255.255.255.0`. |
 | `hardwareRequirements` | object | none | `minCPUCores`, `minMemoryGB`, `minDiskGB` (each at least 1) and `matchAt`. |
@@ -44,6 +45,63 @@ Namespaced, category `cluster-api`. `clusterctl move` moves a machine through it
 Set exactly one of `targetImageDigest` and `targetImageDigestURL`. A CRD rule enforces this, so it applies to templates too.
 
 `minDiskGB` is checked against the sum of all inspected disks. Two 100 GB disks satisfy `minDiskGB: 150`. No field checks the size of the one target disk.
+
+## Cloud images: `targetImageLayout: Generic`
+
+`targetImageLayout` says where the inspector puts the bootstrap data, provider ID and network data after it writes the image:
+
+| Layout | Where | Images |
+|---|---|---|
+| `Kairos` (default) | The image's `COS_OEM` partition. | Kairos |
+| `Generic` | A cloud-init config drive: an 8 MiB partition labelled `CIDATA` that the inspector adds at the end of the disk. | Ubuntu, Debian and RHEL-like cloud images |
+
+```yaml
+spec:
+  targetImageURL:    "http://boot-server.local/images/ubuntu-24.04-server-cloudimg-amd64.raw"
+  targetImageDigest: "sha256:<64-hex-digest-of-the-raw-image>"
+  targetImageLayout: Generic
+```
+
+You cannot change the layout of an existing machine. Unset and `Kairos` count as the same value.
+
+!!! note
+    The upstream example for this layout is marked as not yet validated end to end on lab hardware. Try it on a few hosts first.
+
+### What it needs
+
+| Requirement | Otherwise |
+|---|---|
+| Inspector `v0.8.0` (contract `v5`) or later. | `InspectorContractUnsupported`, before anything is written to the disk. |
+| An owner `Machine` whose name is a single DNS label: lowercase letters, digits and `-`, at most 63 characters, no dots. | `InvalidMachineHostname`, before a host is claimed. |
+| A bootstrap Secret in `cloud-config` format. A Secret without a `format` key passes. | `BootstrapFormatUnsupported`, right after the claim. |
+
+All three failures are terminal. `Kairos` machines are not checked for any of them.
+
+A topology cluster names its Machines `<cluster>-<machinedeployment>-<hash>-<hash>-<hash>`, so a long cluster or `MachineDeployment` name can go over 63 characters and fail the whole pool.
+
+### Picking an image
+
+- It must be a raw whole-disk image. Convert a qcow2 with `qemu-img convert -O raw`, and pin the digest of the raw file.
+- Its cloud-init must have `NoCloud` in its datasource list. Images built for one cloud, such as Ubuntu's AWS or Azure images, ignore the config drive.
+- Its kernel must have drivers for the host's NIC and disk controller. Some cloud images ship a smaller kernel for virtual machines. Debian's `genericcloud` image leaves out most physical NIC drivers. Use Debian's `generic` image instead. The machine still reaches `Provisioned` with the wrong image, because the inspector reports before the OS boots.
+- Use a GPT image on disks over 2 TiB.
+
+### Node name and provider ID
+
+The config drive's `meta-data` carries `local-hostname` (the `Machine`'s name) and `provider-id` (`b7://<namespace>/<host>`). Cluster API's kubeadm bootstrap provider renders cloud-init jinja templates, so one `KubeadmConfigTemplate` can read both per host:
+
+```yaml
+joinConfiguration:
+  nodeRegistration:
+    name: "{{ ds.meta_data.local_hostname }}"
+    kubeletExtraArgs:
+      - name: provider-id
+        value: "{{ ds.meta_data.provider_id }}"
+```
+
+Instead of the `provider-id` argument, you can let [the controller set it](#the-controller-sets-it-opt-in). A worker pool example is [`examples/generic-cloud-image.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/generic-cloud-image.yaml).
+
+The config drive has no file permissions, so the join secret in `user-data` is readable by anyone who can mount it. On the installed OS that is root. See [Security](security/index.md#what-is-not-enforced). The wire details are in the [inspector contract §9.5](inspector-contract.md#95-generic-layout-v5).
 
 ## Naming the digest by URL: `targetImageDigestURL`
 
@@ -79,7 +137,7 @@ Limits of the fetch:
 
 A machine claims the first `Available` `PhysicalHost` in its namespace. Two things narrow that, and both must match:
 
-- `spec.hostSelector` is a label selector (`matchLabels` and `matchExpressions`) over the host's labels. Give a control plane and a worker pool different labels and they draw from separate hosts. See [`examples/host-selector.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/host-selector.yaml).
+- `spec.hostSelector` is a label selector (`matchLabels` and `matchExpressions`) over the host's labels. Give a control plane and a worker pool different labels and they draw from separate hosts. See [`examples/host-selector.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/host-selector.yaml).
 - `Machine.spec.failureDomain` restricts the claim to hosts with that `topology.kubernetes.io/zone` label. A host without the label is never a candidate.
 
 ```yaml
@@ -116,7 +174,7 @@ spec:
     minMemoryGB: 64
 ```
 
-A report outlives the claim that made it, so `Claim` only matches hosts that an earlier claim has inspected. A host that was never claimed has no report and is skipped. A host with `spec.cleaning.mode: Metadata`, and so every `PhysicalHostPool` member, never matches, because its report is dropped when its wipe starts (see [Disk cleaning on release](physicalhost.md#disk-cleaning-on-release)).
+A host gets a report from an earlier claim or from an [onboarding run](physicalhost.md#onboarding). A host with neither is skipped. Releasing a host keeps its report, but a wipe drops it. So a host with `spec.cleaning.mode: Metadata`, which includes every `PhysicalHostPool` member, needs a new onboarding run after each wipe before it matches.
 
 When no host qualifies, the machine waits with `NoMatchingPhysicalHost`. The message says how many hosts were skipped for having no report and how many for a report that falls short. This is not terminal. The fresh report from the claim's own run is still validated after inspection, and a miss there is terminal. `matchAt: Claim` does nothing unless a minimum is set.
 
@@ -125,12 +183,12 @@ When no host qualifies, the machine waits with `NoMatchingPhysicalHost`. The mes
 Each step lines up with a state of the claimed `PhysicalHost` (see [State Management](state-management.md)).
 
 1. Wait until the owner `Machine` has an owner reference to this machine.
-2. If the spec uses `targetImageDigestURL`, resolve and pin the digest (see [above](#naming-the-digest-by-url-targetimagedigesturl)). Nothing is claimed until it resolves.
+2. With `targetImageLayout: Generic`, check that the `Machine`'s name can be a hostname (see [above](#cloud-images-targetimagelayout-generic)). If the spec uses `targetImageDigestURL`, resolve and pin the digest (see [above](#naming-the-digest-by-url-targetimagedigesturl)). Nothing is claimed until it resolves.
 3. Find the host: by `spec.providerID` if set, else the host whose `spec.consumerRef` names this machine, else claim an `Available` host that matches the selector, failure domain and `matchAt`. Concurrent claims use an optimistic-locking patch, and the loser requeues.
-4. Check bootstrap data. If `Machine.Spec.Bootstrap.DataSecretName` is unset, wait (`WaitingForBootstrapData`). If the Secret does not exist, fail with `BootstrapDataUnavailable`.
+4. Check bootstrap data. If `Machine.Spec.Bootstrap.DataSecretName` is unset, wait (`WaitingForBootstrapData`). If the Secret does not exist, fail with `BootstrapDataUnavailable`. With `Generic`, fail with `BootstrapFormatUnsupported` if its format is not `cloud-config`. The check stops once the machine is provisioned, so deleting the Secret later does not fail a running node.
 5. Start inspection once the host is `InUse`: mint the per-host bearer token and boot nonce in `<host>-bootstrap-token`, set PXE as the boot source, power the host on (or restart it if it is already on), and set the signed `inspection-request: inspect` annotation. See [PhysicalHost → Inspection requests](physicalhost.md#inspection-requests).
 6. Wait for inspection. After `--inspection-timeout` (default 10 minutes) the machine fails with `InspectionTimedOut`.
-7. Validate the report against `hardwareRequirements`. A miss fails the machine with `HardwareRequirementsNotMet`.
+7. Validate the report against `hardwareRequirements`. A miss fails the machine with `HardwareRequirementsNotMet`. With `Generic`, a report from an inspector older than contract `v5` fails it with `InspectorContractUnsupported`.
 8. Signal `inspect-complete`. The host moves to `Deploying` and the inspector writes the image and reports back (see [inspector contract](inspector-contract.md)).
 9. Wait for deployment. After `--deployment-timeout` (default 20 minutes) the machine fails with `DeploymentTimedOut`. A `/provision-failed` report fails it with `DeploymentFailed`.
 10. When the host reaches `Ready`, set `spec.providerID`, copy the host's addresses, and set `InfrastructureReady=True`, `status.ready=true` and `status.initialization.provisioned=true`. The host's callback token is cut to 5 minutes.
@@ -147,7 +205,7 @@ All conditions are standard `metav1.Condition` entries. A `True` condition also 
 | `Ready` | Summary of the three above. | Derived. | Derived. |
 | `InfrastructureReady` | The host is `Ready` and `providerID` is set. | `Provisioned` | Not terminal: `PhysicalHostNotReady`, `WaitingForBMC`, `WaitingForTargetImageDigest`, `WaitingForNetworkData`, `BootstrapCredentialsConflict`, `WaitingForHostAdoption`. Terminal: see [Terminal failures](#terminal-failures). |
 | `PhysicalHostAssociated` | A host is claimed. | `PhysicalHostAssociated` | `WaitingForPhysicalHost`, `NoMatchingPhysicalHost`, `PhysicalHostAssociationFailed`, `PoolNotAvailable`, `InvalidHostSelector` (terminal). |
-| `BootstrapDataReady` | The bootstrap Secret is named and exists. | `BootstrapDataReady` | `WaitingForBootstrapData`, `BootstrapDataUnavailable` (terminal). |
+| `BootstrapDataReady` | The bootstrap Secret is named and exists. | `BootstrapDataReady` | `WaitingForBootstrapData`, `BootstrapDataUnavailable` (terminal), `BootstrapFormatUnsupported` (terminal). |
 | `PoolClaimValid` | A host claimed through `poolRef` in another namespace is still in the pool and the pool still grants this namespace. Not part of `Ready`. | `PoolClaimValid` | `PoolGrantRevoked` (see [PhysicalHostPool](physicalhostpool.md#rules)). |
 | `NodeProviderIDReady` | The workload Node carries this machine's `providerID`. Only set when the `Beskar7Cluster` opted in. Not part of `Ready`. | `NodeProviderIDSet` | `NodeNotFound`, `NodeProviderIDMismatch`, `WorkloadClusterUnreachable`. None is terminal. |
 | `Paused` | See [Paused](#paused). | `Paused` | `NotPaused` |
@@ -173,13 +231,16 @@ A terminal failure sets `status.phase: Failed`, `status.ready: false`, and `Infr
 
 | Reason | Trigger |
 |---|---|
-| `BootstrapDataUnavailable` | The Secret named by `Machine.Spec.Bootstrap.DataSecretName` does not exist. |
+| `BootstrapDataUnavailable` | The Secret named by `Machine.Spec.Bootstrap.DataSecretName` does not exist. Checked only until the machine is provisioned. |
+| `BootstrapFormatUnsupported` | A `Generic` machine's bootstrap Secret has a `format` other than `cloud-config`, such as `ignition`. |
+| `InspectorContractUnsupported` | A `Generic` machine's inspector declared no contract version, or one below `v5`. Update the inspector files at `inspectionImageURL`. |
+| `InvalidMachineHostname` | A `Generic` machine's owner `Machine` name is not a single DNS label. Rename what generates it, such as the `MachineDeployment`, and roll it. |
 | `HardwareRequirementsNotMet` | The inspection report is below `hardwareRequirements`. |
 | `InvalidHostSelector` | `spec.hostSelector` cannot be parsed. Fix the template and roll the machine. |
 | `InspectionTimedOut` | No inspection report within `--inspection-timeout` (default 10 minutes). |
-| `InspectionFailed` | The host reported `inspectionPhase=Failed`. The `PhysicalHost` controller does not set that phase in v0.15.1, so a failed inspection ends as `InspectionTimedOut`. |
+| `InspectionFailed` | The host reported `inspectionPhase=Failed`. The `PhysicalHost` controller does not set that phase in v0.16.0, so a failed inspection ends as `InspectionTimedOut`. |
 | `DeploymentTimedOut` | The host stayed in `Deploying` longer than `--deployment-timeout` (default 20 minutes). |
-| `DeploymentFailed` | The inspector reported `POST /api/v1/provision-failed`: image fetch, digest check, disk write or `COS_OEM` inject failed. |
+| `DeploymentFailed` | The inspector reported `POST /api/v1/provision-failed`: image fetch, digest check, disk write, or the `COS_OEM` inject or config drive failed. |
 | `PhysicalHostError` | The claimed host went to `Error` for a BMC-level reason that needs a change to clear: missing or refused credentials, a rejected certificate, a malformed address, a BMC with no `ComputerSystem`, or the `insecureSkipVerify`/CA-bundle conflict. Only before inspection, while the host is `InUse`. An unreachable BMC is not one of these. |
 
 To recover, delete the `Beskar7Machine` and its owner `Machine`. The host returns to `Available`.
@@ -202,7 +263,7 @@ A credentials Secret that does not authorise the BMC's address is handled the sa
 
 ### Remediating with a `MachineHealthCheck`
 
-beskar7 never retries a failed machine ([inspector contract §12](inspector-contract.md#12-retry-policy)). Replacing it is a `MachineHealthCheck`'s job. [`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/machinehealthcheck.yaml) is the recommended one. The check sees only status and duration, never the reason, in two ways:
+beskar7 never retries a failed machine ([inspector contract §12](inspector-contract.md#12-retry-policy)). Replacing it is a `MachineHealthCheck`'s job. [`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/machinehealthcheck.yaml) is the recommended one. The check sees only status and duration, never the reason, in two ways:
 
 - An `unhealthyMachineConditions` entry on `InfrastructureReady`. The `Machine`'s condition is `False` from the moment the `Machine` exists until the host is provisioned. Waiting for a host, bootstrap data, a digest or the BMC all count, and so does a terminal failure.
 - `nodeStartupTimeoutSeconds`. It replaces a `Machine` that still has no Node after the timeout, counted from the `Machine`'s creation, so it also runs during provisioning. Cluster API defaults it to 600 seconds, which replaces machines that are still deploying.
@@ -242,7 +303,7 @@ To skip the Redfish steps and end a wait in progress, annotate the machine `infr
 
 Setting `spec.providerID` makes the infrastructure ready, and the `Machine` goes to `Provisioned`. It reaches `Running` only when CAPI finds a Node whose `spec.providerID` is exactly equal. If nothing sets it, the Node is `Ready` but the `Machine` stays at `Provisioned`. See [Troubleshooting → CAPI Machine stuck at Provisioned](troubleshooting.md#capi-machine-stuck-at-provisioned-never-reaches-running-node-not-associated).
 
-There are two ways to set it: let the controller do it, or set it on the node.
+There are two ways to set it: let the controller do it, or set it on the node. For cloud images, the bootstrap template reads it from the [config drive](#node-name-and-provider-id).
 
 ### The controller sets it (opt-in)
 
@@ -274,7 +335,7 @@ It reaches the workload cluster with the `<cluster>-kubeconfig` Secret, which is
 
 Tell the kubelet the value beskar7 assigns, before it first registers. The value is only known once you know which `PhysicalHost` the machine uses, so put it in the per-machine bootstrap config.
 
-k3s (see [`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k3s-node.yaml)):
+k3s (see [`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k3s-node.yaml)):
 
 ```yaml
 k3s:
@@ -296,14 +357,16 @@ Other distros: set the kubelet `--provider-id` flag to the same value.
 
 ### Templated pools
 
-A shared `Beskar7MachineTemplate` cannot know which host a replica will claim. The inspector writes the right value to `/oem/beskar7/provider-id` during provisioning (contract v4.2), and an image-side stage turns it into the kubelet flag. One image and one template then serve every replica. Examples: [k3s](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-providerid-stage.yaml) and [k0s](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k0s-providerid-stage.yaml). [Building a target image](building-images.md) shows how to bake them into `COS_OEM`.
+This section is for `Kairos` images. For `Generic` ones, see [Node name and provider ID](#node-name-and-provider-id).
+
+A shared `Beskar7MachineTemplate` cannot know which host a replica will claim. The inspector writes the right value to `/oem/beskar7/provider-id` during provisioning (contract v4.2), and an image-side stage turns it into the kubelet flag. One image and one template then serve every replica. Examples: [k3s](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-providerid-stage.yaml) and [k0s](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k0s-providerid-stage.yaml). [Building a target image](building-images.md) shows how to bake them into `COS_OEM`.
 
 Two constraints fail silently if ignored:
 
 - The stage must be a yip config in the image's `/oem` (top-level `name:` plus `stages:`). Kairos ignores a `stages:` block inside a `#cloud-config` bootstrap Secret.
 - It must run before the distro first starts. A Node's `providerID` is immutable once set, so a node that joined without the flag has to be re-provisioned.
 
-k0s has no working kubelet-flag route. Its stage patches `Node.spec.providerID` from `/oem/beskar7/provider-id` right after the node registers, using the node's own kubelet kubeconfig, which workers have too. A k0s image also needs [`examples/kairos-k0s-start-gate.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k0s-start-gate.yaml), or a k0s control plane does not form (see [Building a target image → k0s: the start gate](building-images.md#k0s-the-start-gate)).
+k0s has no working kubelet-flag route. Its stage patches `Node.spec.providerID` from `/oem/beskar7/provider-id` right after the node registers, using the node's own kubelet kubeconfig, which workers have too. A k0s image also needs [`examples/kairos-k0s-start-gate.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k0s-start-gate.yaml), or a k0s control plane does not form (see [Building a target image → k0s: the start gate](building-images.md#k0s-the-start-gate)).
 
 ## Print columns
 

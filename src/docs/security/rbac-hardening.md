@@ -82,7 +82,7 @@ Set the same list in `--watch-namespaces`, or the cache tries to watch namespace
 
     Kustomize has no loop, so the watch `Role` is a template you copy once per namespace.
 
-    1. Copy [`config/rbac/namespace-scoped/watch-role.template.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/config/rbac/namespace-scoped/watch-role.template.yaml) to `watch-role.<namespace>.yaml`. Set both `namespace:` fields. Add the file to `resources:` in `config/rbac/namespace-scoped/kustomization.yaml`.
+    1. Copy [`config/rbac/namespace-scoped/watch-role.template.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/config/rbac/namespace-scoped/watch-role.template.yaml) to `watch-role.<namespace>.yaml`. Set both `namespace:` fields. Add the file to `resources:` in `config/rbac/namespace-scoped/kustomization.yaml`.
     2. Check where everything landed. Each watch `Role` and `RoleBinding` must be in its own namespace, the leader-election pair in `capb7-system`, and every subject the `capb7-manager` ServiceAccount in `capb7-system`.
 
         ```bash
@@ -190,4 +190,4 @@ There is no value or flag to widen the role. Edit `charts/beskar7/templates/rbac
 - [Security](index.md)
 - [Configuration](configuration.md)
 - [Security troubleshooting](troubleshooting.md)
-- [Helm chart README](https://github.com/beskar7/beskar7/blob/v0.15.1/charts/beskar7/README.md)
+- [Helm chart README](https://github.com/beskar7/beskar7/blob/v0.16.0/charts/beskar7/README.md)

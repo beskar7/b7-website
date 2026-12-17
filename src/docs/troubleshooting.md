@@ -191,6 +191,20 @@ spec:
 
 To keep a machine off hosts that fall short, set `hardwareRequirements.matchAt: Claim` or a `hostSelector` ([Beskar7Machine](beskar7machine.md#matching-hardware-at-claim-hardwarerequirementsmatchat-claim)).
 
+### A `Generic` machine fails early
+
+Only machines with [`targetImageLayout: Generic`](beskar7machine.md#cloud-images-targetimagelayout-generic) report these. All three are terminal, and nothing was written to the disk.
+
+| `InfrastructureReady` reason | Fix |
+|---|---|
+| `InspectorContractUnsupported` | The inspector is older than contract `v5`. Put `vmlinuz` and `initrd.img` from inspector `v0.8.0` or later at `inspectionImageURL`. |
+| `InvalidMachineHostname` | The `Machine`'s name has dots, uppercase letters or more than 63 characters. Shorten the cluster or `MachineDeployment` name. |
+| `BootstrapFormatUnsupported` | The bootstrap Secret's `format` is not `cloud-config`. Set `format: cloud-config` in the bootstrap template. |
+
+Then delete the failed `Machine`, or let its `MachineHealthCheck` replace it.
+
+If the machine reaches `Provisioned` but the host never shows up on the network, its image may lack a driver for the NIC or disk controller. See [Picking an image](beskar7machine.md#picking-an-image).
+
 ### Machine never becomes Ready
 
 The `Beskar7Machine` stays in `Pending`, `Inspecting` or `Provisioning`. Work down this list:
@@ -218,7 +232,7 @@ Two causes are easy to miss:
 - **Short in-cluster names fail DNS.** A BMC hostname is resolved as an absolute name, so `mock-redfish.my-ns.svc` must be `mock-redfish.my-ns.svc.cluster.local`, in the host's address and in the Secret's `bmc-addresses`.
 - **BMCs behind a proxy.** The manager never uses `HTTP_PROXY` or `HTTPS_PROXY` for BMC connections. Set `--bmc-proxy` (Helm: `bmcProxy`); see [Reaching BMCs through a proxy](security/configuration.md#reaching-bmcs-through-a-proxy).
 
-Nothing to delete. If the outage does not clear, check the path from the manager pod to the BMC (see [PhysicalHost never reaches Available](#physicalhost-never-reaches-available)). A `MachineHealthCheck` cannot tell this reason from a terminal failure, so its timeouts decide. With the recommended `nodeStartupTimeoutSeconds` of 45 minutes ([`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/machinehealthcheck.yaml)) a longer outage gets the machine replaced, which costs the host nothing because this reason only appears before inspection starts. See [Beskar7Machine → A BMC outage is not a terminal failure](beskar7machine.md#a-bmc-outage-is-not-a-terminal-failure). If the BMC is gone for good, delete the machine with the `force-release` annotation ([State Management → Force release](state-management.md#force-release)).
+Nothing to delete. If the outage does not clear, check the path from the manager pod to the BMC (see [PhysicalHost never reaches Available](#physicalhost-never-reaches-available)). A `MachineHealthCheck` cannot tell this reason from a terminal failure, so its timeouts decide. With the recommended `nodeStartupTimeoutSeconds` of 45 minutes ([`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/machinehealthcheck.yaml)) a longer outage gets the machine replaced, which costs the host nothing because this reason only appears before inspection starts. See [Beskar7Machine → A BMC outage is not a terminal failure](beskar7machine.md#a-bmc-outage-is-not-a-terminal-failure). If the BMC is gone for good, delete the machine with the `force-release` annotation ([State Management → Force release](state-management.md#force-release)).
 
 ### Beskar7Machine reports `WaitingForTargetImageDigest`
 
@@ -355,14 +369,14 @@ initConfiguration:
       provider-id: "b7://<namespace>/<host-name>"
 ```
 
-For k0s there is no working kubelet-flag route (the Kairos k0s provider drops `--kubelet-extra-args`). Use the image stage [`examples/kairos-k0s-providerid-stage.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k0s-providerid-stage.yaml), which patches the Node after it registers. Contract: [Beskar7Machine → ProviderID and Node association](beskar7machine.md#providerid-node-association).
+For k0s there is no working kubelet-flag route (the Kairos k0s provider drops `--kubelet-extra-args`). Use the image stage [`examples/kairos-k0s-providerid-stage.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k0s-providerid-stage.yaml), which patches the Node after it registers. Contract: [Beskar7Machine → ProviderID and Node association](beskar7machine.md#providerid-node-association).
 
-**Pools and multi-replica control planes.** A shared template cannot hold a per-host value. The inspector writes the right one to `/oem/beskar7/provider-id` on each host (mode `0600`, no trailing newline), and a stage in the target image reads it: [`examples/kairos-providerid-stage.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-providerid-stage.yaml). This needs inspector contract v4.2 or later; check with `cat /oem/beskar7/provider-id` on the host. Two things fail silently:
+**Pools and multi-replica control planes.** A shared template cannot hold a per-host value. The inspector writes the right one to `/oem/beskar7/provider-id` on each host (mode `0600`, no trailing newline), and a stage in the target image reads it: [`examples/kairos-providerid-stage.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-providerid-stage.yaml). This needs inspector contract v4.2 or later; check with `cat /oem/beskar7/provider-id` on the host. Two things fail silently:
 
 1. The stage belongs in the image, in yip format (a top-level `name:` and `stages:`). In the bootstrap Secret as `#cloud-config`, Kairos ignores the `stages:` block.
 2. It must run before k3s first starts. `Node.spec.providerID` is immutable. A node that joined with the default value must be re-provisioned.
 
-**The ProviderID matches and no Node appears.** The OS booted but the distro never started, or it cannot reach the control plane. beskar7 cannot see this, because the workload kubeconfig is not available to an infrastructure provider ([Inspector contract §13](inspector-contract.md)). Use a `MachineHealthCheck` with `nodeStartupTimeoutSeconds: 2700`. Shorter values replace machines that are still being provisioned, because CAPI counts from the Machine's creation until `InfrastructureReady` is `True`. See [`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/machinehealthcheck.yaml) and [Beskar7Machine → Remediating with a `MachineHealthCheck`](beskar7machine.md#remediating-with-a-machinehealthcheck).
+**The ProviderID matches and no Node appears.** The OS booted but the distro never started, or it cannot reach the control plane. beskar7 cannot see this, because the workload kubeconfig is not available to an infrastructure provider ([Inspector contract §13](inspector-contract.md)). Use a `MachineHealthCheck` with `nodeStartupTimeoutSeconds: 2700`. Shorter values replace machines that are still being provisioned, because CAPI counts from the Machine's creation until `InfrastructureReady` is `True`. See [`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/machinehealthcheck.yaml) and [Beskar7Machine → Remediating with a `MachineHealthCheck`](beskar7machine.md#remediating-with-a-machinehealthcheck).
 
 Remediation deletes the Machine, and the host is re-provisioned with a whole-disk overwrite. Set `spec.remediation.triggerIf` (`unhealthyLessThanOrEqualTo` or `unhealthyInRange`) so a fleet-wide fault, such as a bad image digest, cannot put the whole pool into a reprovision loop. A terminal `Beskar7Machine` failure reaches the `Machine` as `InfrastructureReady=False`, but a `MachineHealthCheck` never sees the reason. A slow run, a wait for a host and [`WaitingForBMC`](#beskar7machine-reports-waitingforbmc) look the same. Only the timeouts tell them apart, so `nodeStartupTimeoutSeconds` and the `timeoutSeconds` of an `InfrastructureReady` entry in `unhealthyMachineConditions` must outlast a whole provisioning run.
 
@@ -374,7 +388,7 @@ A `KairosControlPlane` with `distribution: k0s` stays at one ready replica. On t
 
 The image has no start gate. The whole-disk image installs itself from the recovery partition on its first boot, and Kairos applies the CAPI cloud-config on that same boot. A joiner becomes a voting etcd member from the installer and is then rebooted, which leaves a two-member etcd with a dead voter that never regains quorum. Separately, the Kairos k0s provider starts k0s a few seconds before it writes k0s's arguments, and a bare `k0s controller` initialises a cluster of its own. This does not happen on k3s.
 
-Bake [`examples/kairos-k0s-start-gate.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k0s-start-gate.yaml) into the image as `/oem/05_beskar7_k0s_gate.yaml` ([Building a target image → k0s: the start gate](building-images.md#k0s-the-start-gate)). Run a cluster-api-provider-kairos that writes `/etc/k0s/.capi-args-ready` (commit `3698d55` on `fix/generic-infrastructure-provider`). Then delete the affected Machines. There is no in-place fix: a node that created its own CA will not join, and a dead etcd voter must first be removed on the init node with `k0s etcd leave --peer-address <addr>`.
+Bake [`examples/kairos-k0s-start-gate.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k0s-start-gate.yaml) into the image as `/oem/05_beskar7_k0s_gate.yaml` ([Building a target image → k0s: the start gate](building-images.md#k0s-the-start-gate)). Use a released cluster-api-provider-kairos, which writes `/etc/k0s/.capi-args-ready`. Then delete the affected Machines. There is no in-place fix: a node that created its own CA will not join, and a dead etcd voter must first be removed on the init node with `k0s etcd leave --peer-address <addr>`.
 
 To verify a provisioned host: `/etc/k0s/.capi-args-ready` exists, and `systemctl show k0scontroller -p ConditionResult -p NRestarts` prints `yes` and `0`.
 
@@ -382,7 +396,7 @@ To verify a provisioned host: `/etc/k0s/.capi-args-ready` exists, and `systemctl
 
 A k0s worker that joined normally is `NotReady` after its first reboot. On the host, `k0sworker` restarts every few seconds with `failed to initialize runtime config: another k0s process is still running`. `systemctl is-active k0scontroller` prints `active` on a worker, and `/run/k0s/` holds `etcd.pid` and `kube-apiserver.pid`. Control-plane nodes are fine.
 
-The image was built with [`examples/kairos-k0s-providerid-stage.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k0s-providerid-stage.yaml) from beskar7 v0.4.4 through v0.7.0. Its `beskar7-k0s-providerid.service` had `Wants=k0scontroller.service`. Kairos ships both k0s units on every node and only disables the unused one, and `Wants=` starts it anyway. On a worker that brings up a stand-alone `k0s controller`, which takes the runtime lock before `k0sworker` can. The [start gate](#k0s-control-plane-never-forms-joins-hang-or-a-joiner-became-its-own-cluster) skips it on the first boot but not later ones.
+The image was built with [`examples/kairos-k0s-providerid-stage.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k0s-providerid-stage.yaml) from beskar7 v0.4.4 through v0.7.0. Its `beskar7-k0s-providerid.service` had `Wants=k0scontroller.service`. Kairos ships both k0s units on every node and only disables the unused one, and `Wants=` starts it anyway. On a worker that brings up a stand-alone `k0s controller`, which takes the runtime lock before `k0sworker` can. The [start gate](#k0s-control-plane-never-forms-joins-hang-or-a-joiner-became-its-own-cluster) skips it on the first boot but not later ones.
 
 Rebuild the image with the current stage (it uses `After=` and never pulls the units in) and re-provision. To revive a running worker until its next reboot, run `sudo systemctl stop k0scontroller`. To fix a node in place, replace `/oem/10_beskar7_providerid.yaml` and also delete the `Wants=` line from `/etc/systemd/system/beskar7-k0s-providerid.service`. `/etc/systemd` persists across reboots, so fixing `/oem` alone costs one more failed boot.
 

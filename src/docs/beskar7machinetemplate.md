@@ -34,7 +34,7 @@ Namespaced, short name `b7mt`, category `cluster-api`. `clusterctl move` moves i
 
 The spec carries the same CRD rule as a machine: set exactly one of `targetImageDigest` and `targetImageDigestURL`. An `http://` digest URL is refused. A bad template is rejected when you create it, not when its first machine is created.
 
-Unlike on a `Beskar7Machine`, `poolRef` may change on a template. Machines roll only when the template is rotated (see [PhysicalHostPool](physicalhostpool.md#the-pieces)).
+Unlike on a `Beskar7Machine`, `poolRef` and `targetImageLayout` may change on a template. Machines roll only when the template is rotated (see [PhysicalHostPool](physicalhostpool.md#the-pieces)).
 
 A template with `targetImageDigestURL` pins nothing. Each machine reads the file itself when it is created. Point it at a versioned file that never changes, or machines of one `MachineDeployment` can get different images (see [Beskar7Machine → Naming the digest by URL](beskar7machine.md#naming-the-digest-by-url-targetimagedigesturl)). With `targetImageDigest`, the template fixes the digest for all of them.
 
@@ -104,4 +104,4 @@ Nothing stops you from editing `template.spec` in place. Existing machines keep 
 
 - [Beskar7Machine](beskar7machine.md)
 - [API Reference: Beskar7Machine](api-reference.md#beskar7machine)
-- [Examples](https://github.com/beskar7/beskar7/tree/v0.15.1/examples)
+- [Examples](https://github.com/beskar7/beskar7/tree/v0.16.0/examples)

@@ -1,8 +1,8 @@
 # Upgrading beskar7
 
-Find the section for the release you are on and read every section up to the one you are moving to. Each section lists only what you must do and what you will see change. Full detail is in the [CHANGELOG](https://github.com/beskar7/beskar7/blob/v0.15.1/CHANGELOG.md).
+Find the section for the release you are on and read every section up to the one you are moving to. Each section lists only what you must do and what you will see change. Full detail is in the [CHANGELOG](https://github.com/beskar7/beskar7/blob/v0.16.0/CHANGELOG.md).
 
-Target `v0.15.1`. Do not stop on `v0.6.0`: it cannot patch objects `v0.5.0` wrote (see [`v0.6.0` → `v0.6.1`](#v060-v061-unfreezes-objects)).
+Target `v0.16.0`. Do not stop on `v0.6.0`: it cannot patch objects `v0.5.0` wrote (see [`v0.6.0` → `v0.6.1`](#v060-v061-unfreezes-objects)).
 
 ## How to upgrade
 
@@ -14,13 +14,13 @@ Every release follows the same order:
 
 === "Helm"
 
-    Replace `0.15.1` with the version you are moving to:
+    Replace `0.16.0` with the version you are moving to:
 
     ```bash
     helm repo update
-    helm pull beskar7/beskar7 --version 0.15.1 --untar --untardir ./beskar7-0.15.1
-    kubectl apply -f ./beskar7-0.15.1/beskar7/crds/
-    helm upgrade beskar7 beskar7/beskar7 -n capb7-system --version 0.15.1 --reset-then-reuse-values
+    helm pull beskar7/beskar7 --version 0.16.0 --untar --untardir ./beskar7-0.16.0
+    kubectl apply -f ./beskar7-0.16.0/beskar7/crds/
+    helm upgrade beskar7 beskar7/beskar7 -n capb7-system --version 0.16.0 --reset-then-reuse-values
     ```
 
 === "Release manifest"
@@ -28,13 +28,13 @@ Every release follows the same order:
     The manifest lists the CRDs before the Deployment, so one apply does both:
 
     ```bash
-    kubectl apply -f https://github.com/beskar7/beskar7/releases/download/v0.15.1/beskar7-manifests-v0.15.1.yaml
+    kubectl apply -f https://github.com/beskar7/beskar7/releases/download/v0.16.0/beskar7-manifests-v0.16.0.yaml
     ```
 
 === "clusterctl"
 
     ```bash
-    clusterctl upgrade apply --infrastructure capb7-system/beskar7:v0.15.1
+    clusterctl upgrade apply --infrastructure capb7-system/beskar7:v0.16.0
     ```
 
     clusterctl does not update a NetworkPolicy you applied by hand.
@@ -53,22 +53,23 @@ Do not use `helm upgrade --reuse-values`. It ignores the new chart's `values.yam
 
 ```bash
 # Helm 3.14+: your overrides on top of the NEW chart's defaults.
-helm upgrade beskar7 beskar7/beskar7 -n capb7-system --version 0.15.1 --reset-then-reuse-values
+helm upgrade beskar7 beskar7/beskar7 -n capb7-system --version 0.16.0 --reset-then-reuse-values
 
 # Any Helm version: keep your settings in a file and pass it every time.
-helm upgrade beskar7 beskar7/beskar7 -n capb7-system --version 0.15.1 -f my-beskar7-values.yaml
+helm upgrade beskar7 beskar7/beskar7 -n capb7-system --version 0.16.0 -f my-beskar7-values.yaml
 ```
 
 `helm get values beskar7 -n capb7-system` shows what you set.
 
 ## Matching the inspector to the controller
 
-The controller and inspector share a versioned wire contract. A controller on contract `vN` needs an inspector that speaks `vN`. Within a frozen `v4.x` line changes are additive, so a controller tolerates an inspector one minor version behind. It just lacks the newer capability. See the [backward-compatibility policy](inspector-contract.md#14-backward-compatibility-policy).
+The controller and inspector share a versioned wire contract. A controller on contract `vN` needs an inspector that speaks `vN`. Within a major version changes are additive, so a controller tolerates an older inspector. It just lacks the newer capability. A `v5` controller also works with any `v4.x` inspector, except for machines with `targetImageLayout: Generic`. See the [backward-compatibility policy](inspector-contract.md#14-backward-compatibility-policy).
 
 The running controller does not report its contract version. Look it up from the release:
 
 | beskar7 release | contract |
 |---|---|
+| `v0.16.0` | `v5` |
 | `v0.15.1`, `v0.15.0` | `v4.6` |
 | `v0.14.0` | `v4.5` |
 | `v0.13.0`, `v0.12.0` | `v4.4` |
@@ -78,15 +79,28 @@ The running controller does not report its contract version. Look it up from the
 | `v0.4.0-alpha.8` | `v4.1` |
 | `v0.4.0-alpha.7` | `v4` |
 
-From a source checkout of a tag from `v0.4.0-alpha.9` on: `git show v0.15.1:test/contract/VERSION`. Earlier tags: `git show v0.4.0-alpha.8:docs/inspector-contract.md | head -5`.
+From a source checkout of a tag from `v0.4.0-alpha.9` on: `git show v0.16.0:test/contract/VERSION`. Earlier tags: `git show v0.4.0-alpha.8:docs/inspector-contract.md | head -5`.
 
 Inspector images are tagged by contract:
 
 ```bash
-docker pull ghcr.io/beskar7/beskar7-inspector:contract-v4.6
+docker pull ghcr.io/beskar7/beskar7-inspector:contract-v5
 ```
 
-That tag is inspector `v0.7.0`. `contract-v4.5` is `v0.6.0`, and `contract-v4.4` is `v0.5.1` and `v0.5.2`. Up to `v0.5.0` the image is `ghcr.io/projectbeskar/beskar7-inspector`. After updating the inspector, replace its `vmlinuz` and `initrd.img` on your boot server.
+That tag is inspector `v0.8.0`. `contract-v4.6` is `v0.7.0`, `contract-v4.5` is `v0.6.0`, and `contract-v4.4` is `v0.5.1` and `v0.5.2`. Up to `v0.5.0` the image is `ghcr.io/projectbeskar/beskar7-inspector`. After updating the inspector, replace its `vmlinuz` and `initrd.img` on your boot server.
+
+## `v0.15.1` → `v0.16.0`: cloud images, onboarding runs, cluster templates
+
+1. Apply the CRDs first. `Beskar7Machine` and `Beskar7MachineTemplate` gain `spec.targetImageLayout`.
+2. Keep your inspector if you only use Kairos images. They get the same boot script as before. The contract moves to `v5`, and machines with `targetImageLayout: Generic` need inspector `v0.8.0` (`contract-v5`) or later. With an older one they fail with `InspectorContractUnsupported` before anything is written to the disk. See [Cloud images](beskar7machine.md#cloud-images-targetimagelayout-generic).
+
+What you will see change:
+
+- A new `spec.inspection.request` on an `Available`, unclaimed host now starts an [onboarding run](physicalhost.md#onboarding). A request you set on `v0.15.x` was never acted on, so such a host boots the inspector once after the upgrade. Remove the request first if you don't want that. The new `--onboarding-timeout` flag (default `10m`, chart value `onboarding.timeout`) ends a run with no report.
+- `status.inspectionReport.contractVersion` must look like `v5` or `v4.6`. An older stored value that does not is cleared.
+- A missing bootstrap Secret no longer fails a machine that is already provisioned.
+
+New in this release: [cluster templates](cluster-templates.md) for `clusterctl generate cluster`.
 
 ## `v0.15.0` → `v0.15.1`: security fixes
 
@@ -379,7 +393,7 @@ The callback server now reloads its serving certificate. After a renewal, new co
 
 ### 8. Rebuild a `config/rbac/namespace-scoped` kustomize install
 
-Only for kustomize installs of that overlay. Helm's `watchNamespaces` is not affected. The old overlay set `namespace: capb7-system`, which moved every per-namespace watch Role into `capb7-system` so the manager held nothing in the namespaces it watches. The overlay no longer sets it. Rebuild your overlay from the recipe in its [README](https://github.com/beskar7/beskar7/blob/v0.15.1/config/rbac/namespace-scoped/README.md), set no `namespace:` in it, and check it as in [RBAC hardening → Verification](security/rbac-hardening.md#verification).
+Only for kustomize installs of that overlay. Helm's `watchNamespaces` is not affected. The old overlay set `namespace: capb7-system`, which moved every per-namespace watch Role into `capb7-system` so the manager held nothing in the namespaces it watches. The overlay no longer sets it. Rebuild your overlay from the recipe in its [README](https://github.com/beskar7/beskar7/blob/v0.16.0/config/rbac/namespace-scoped/README.md), set no `namespace:` in it, and check it as in [RBAC hardening → Verification](security/rbac-hardening.md#verification).
 
 The manager also lost its cluster-wide read on `clusterroles` and `clusterrolebindings`. A chart install loses its `capb7-manager-clusterscope` pair on `helm upgrade`. A kustomize install of the namespace-scoped topology leaves two objects behind, because `kubectl apply` does not prune. Delete them:
 
@@ -426,7 +440,7 @@ No CRD-schema change and no contract change (still `v4.2`). Three things need yo
    ```
 
    A Secret you miss is not fatal. Its hosts report `RedfishConnectionReady=False` (`CredentialsNotAuthorized`) and keep their state. Annotating recovers them. See [troubleshooting issue 17](troubleshooting.md#physicalhost-reports-credentialsnotauthorized).
-2. **Set the control-plane endpoint explicitly**, if you relied on discovery. `Beskar7Cluster` no longer derives it from a control-plane Machine's address. It comes from `Cluster.spec.controlPlaneEndpoint`, otherwise `Beskar7Cluster.spec.controlPlaneEndpoint`, and both need a host and a port. Without either, `ControlPlaneEndpointReady=False`. Running Machines are not affected. For a `ClusterClass`, template it through a variable or set it on the topology Cluster, as [`examples/clusterclass.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/clusterclass.yaml) does.
+2. **Set the control-plane endpoint explicitly**, if you relied on discovery. `Beskar7Cluster` no longer derives it from a control-plane Machine's address. It comes from `Cluster.spec.controlPlaneEndpoint`, otherwise `Beskar7Cluster.spec.controlPlaneEndpoint`, and both need a host and a port. Without either, `ControlPlaneEndpointReady=False`. Running Machines are not affected. For a `ClusterClass`, template it through a variable or set it on the topology Cluster, as [`examples/clusterclass.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/clusterclass.yaml) does.
 
    ```bash
    kubectl get beskar7clusters -A -o custom-columns='NS:.metadata.namespace,NAME:.metadata.name,HOST:.spec.controlPlaneEndpoint.host,PORT:.spec.controlPlaneEndpoint.port'
@@ -505,7 +519,7 @@ What changes:
           timeoutSeconds: 5400          # twice nodeStartupTimeoutSeconds
   ```
 
-  CAPI v1.11+ also renamed the `MachineHealthCheck` fields (`spec.nodeStartupTimeout` → `spec.checks.nodeStartupTimeoutSeconds`, `spec.maxUnhealthy`/`unhealthyRange` → `spec.remediation.triggerIf.unhealthyLessThanOrEqualTo`/`unhealthyInRange`, `spec.unhealthyConditions` → `spec.checks.unhealthyNodeConditions`). Convert a hand-written one using [`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/machinehealthcheck.yaml). The derivation is in [Remediating with a `MachineHealthCheck`](beskar7machine.md#remediating-with-a-machinehealthcheck).
+  CAPI v1.11+ also renamed the `MachineHealthCheck` fields (`spec.nodeStartupTimeout` → `spec.checks.nodeStartupTimeoutSeconds`, `spec.maxUnhealthy`/`unhealthyRange` → `spec.remediation.triggerIf.unhealthyLessThanOrEqualTo`/`unhealthyInRange`, `spec.unhealthyConditions` → `spec.checks.unhealthyNodeConditions`). Convert a hand-written one using [`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/machinehealthcheck.yaml). The derivation is in [Remediating with a `MachineHealthCheck`](beskar7machine.md#remediating-with-a-machinehealthcheck).
 - **`Cluster.spec.paused` is now honoured**, as is the `cluster.x-k8s.io/paused` annotation on the `Beskar7Machine` or `Beskar7Cluster`. You no longer annotate beskar7 objects by hand before `clusterctl move`. The annotation on the `Cluster` object itself is no longer checked. If you paused that way, switch:
 
   ```bash
@@ -609,7 +623,7 @@ Worth checking: `/boot` is rate-limited per source address. A LoadBalancer or No
 
 A straight image and chart upgrade. `--devel` is no longer needed.
 
-If you run templated `MachineDeployment` pools, the per-host ProviderID stage documented before `v0.4.0` never ran, because Kairos ignores a `stages:` block in `#cloud-config`. Use the yip config baked into the target image: [`examples/kairos-providerid-stage.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-providerid-stage.yaml). Nodes that joined without it keep `k3s://<hostname>`. `Node.spec.providerID` is immutable, so re-provision them to get `b7://<ns>/<host>`.
+If you run templated `MachineDeployment` pools, the per-host ProviderID stage documented before `v0.4.0` never ran, because Kairos ignores a `stages:` block in `#cloud-config`. Use the yip config baked into the target image: [`examples/kairos-providerid-stage.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-providerid-stage.yaml). Nodes that joined without it keep `k3s://<hostname>`. `Node.spec.providerID` is immutable, so re-provision them to get `b7://<ns>/<host>`.
 
 ## `v0.4.0-alpha.8` → `v0.4.0`: breaking
 
@@ -660,4 +674,4 @@ Roll the controller back with `helm rollback`. CRDs do not roll back, and a CRD 
 | Inspector never posts a report | Contract mismatch. Check `contract-version.txt`. |
 | `conditions[0].reason in body should be at least 1 chars long`, or status frozen | `v0.6.0` cannot patch conditions `v0.5.0` wrote. See [`v0.6.0` → `v0.6.1`](#v060-v061-unfreezes-objects). |
 | `.status.failureReason` reads empty | Expected from `v0.6.0`. Read `.status.phase` and the `InfrastructureReady` condition. See [`v0.5.0` → `v0.6.x`](#v050-v06x-native-conditions-failurereason-removed). |
-| `MachineHealthCheck` stopped remediating | Its `unhealthyConditions` and `maxUnhealthy` are v1beta1 fields CAPI v1.11+ ignores. See [`v0.5.0` → `v0.6.x`](#v050-v06x-native-conditions-failurereason-removed) and [`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/machinehealthcheck.yaml). |
+| `MachineHealthCheck` stopped remediating | Its `unhealthyConditions` and `maxUnhealthy` are v1beta1 fields CAPI v1.11+ ignores. See [`v0.5.0` → `v0.6.x`](#v050-v06x-native-conditions-failurereason-removed) and [`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/machinehealthcheck.yaml). |

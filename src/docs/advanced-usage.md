@@ -4,7 +4,7 @@ Features beyond "register a host, claim a host". Provisioning is always the same
 
 ## Bootstrap data
 
-The Secret that `Machine.spec.bootstrap.dataSecretName` names must hold a Kairos `#cloud-config` under the key `value`. The inspector fetches it from the manager and writes it byte for byte into the image's `COS_OEM` partition.
+The Secret that `Machine.spec.bootstrap.dataSecretName` names must hold a Kairos `#cloud-config` under the key `value`. The inspector fetches it from the manager and writes it byte for byte into the image's `COS_OEM` partition. For Ubuntu, Debian and RHEL-like images, the Secret holds normal cloud-init user-data instead: see [Cloud images](beskar7machine.md#cloud-images-targetimagelayout-generic).
 
 ```yaml
 apiVersion: v1
@@ -18,7 +18,7 @@ stringData:
     # your Kairos config here
 ```
 
-[`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/examples/kairos-k3s-node.yaml) has a full, tested config. If the Secret does not exist, the machine sets `BootstrapDataReady=False` with reason `BootstrapDataUnavailable` and stops retrying.
+[`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k3s-node.yaml) has a full, tested config. If the Secret does not exist, the machine sets `BootstrapDataReady=False` with reason `BootstrapDataUnavailable` and stops retrying.
 
 The host fetches it from `--bootstrap-url-base`. The default is a cluster-internal `.svc` address that PXE-booting hosts cannot reach, so set it to one they can. The manager logs a warning at start-up if it is still internal.
 
@@ -44,7 +44,7 @@ Memory capacities are parsed from `GB`, `GiB`, `MB`, `MiB`, `TB` and `TiB`. Frac
 
 ## Matching hardware at claim
 
-By default the minimums are checked only after the claim. With `matchAt: Claim`, the machine claims only a host whose stored report already meets them. If none does, it waits with `NoMatchingPhysicalHost`, which is not terminal. See [Matching hardware at claim](beskar7machine.md#matching-hardware-at-claim-hardwarerequirementsmatchat-claim).
+By default the minimums are checked only after the claim. With `matchAt: Claim`, the machine claims only a host whose stored report already meets them. If none does, it waits with `NoMatchingPhysicalHost`, which is not terminal. An [onboarding run](physicalhost.md#onboarding) gives a host a report before its first claim. See [Matching hardware at claim](beskar7machine.md#matching-hardware-at-claim-hardwarerequirementsmatchat-claim).
 
 ```yaml
 spec:
