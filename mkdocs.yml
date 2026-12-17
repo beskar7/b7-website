@@ -167,7 +167,7 @@ nav:
       - Configuration: docs/security/configuration.md
       - RBAC hardening: docs/security/rbac-hardening.md
       - Troubleshooting: docs/security/troubleshooting.md
-  - Develop:
+  - Development:
       - Development setup: docs/development-setup.md
       - Smoke testing: docs/smoke-testing.md
       - CI/CD and testing: docs/ci-cd-and-testing.md

@@ -37,7 +37,7 @@ All routes are under `/api/v1/`. The wire contract is in the [Inspector contract
 | `POST /cleaned/{namespace}/{hostName}` | Cleaning token | A disk wipe finished |
 | `POST /clean-failed/{namespace}/{hostName}` | Cleaning token | A disk wipe failed |
 
-`/healthz` is open. The handlers never write `PhysicalHost` status. They leave an annotation, and the `PhysicalHost` controller applies it. See [Security](security/index.md#3a-annotations-written-by-callbacks-and-controllers-are-bound-to-the-per-host-token).
+`/healthz` is open. The handlers never write `PhysicalHost` status. They leave an annotation, and the `PhysicalHost` controller applies it. See [Security](security/index.md#annotations-written-by-callbacks-and-controllers-are-bound-to-the-per-host-token).
 
 ## Inspection workflow
 

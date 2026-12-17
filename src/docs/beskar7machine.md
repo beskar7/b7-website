@@ -73,7 +73,7 @@ Limits of the fetch:
 - HTTPS only, certificate checked against the manager's system roots (a private CA must be in the image), TLS 1.2 or later.
 - No credentials in the URL, status `200` only, 10 seconds total, body at most 64 KiB.
 - At most 3 redirects, each to the same scheme, host and port.
-- The manager's `HTTPS_PROXY` and `NO_PROXY` apply. See [Security](security/index.md#10-image-digest-from-a-checksum-url-targetimagedigesturl).
+- The manager's `HTTPS_PROXY` and `NO_PROXY` apply. See [Security](security/index.md#image-digest-from-a-checksum-url-targetimagedigesturl).
 
 ## Steering the claim: `hostSelector` and failure domains
 
@@ -255,7 +255,7 @@ spec:
   setNodeProviderID: true
 ```
 
-The operator has to allow it first. The manager flag `--enable-node-provider-id` (Helm: `nodeProviderID.enabled`) is off by default. Without it the manager never connects to a workload cluster. Read [Security, control 12](security/index.md#12-setting-nodespecproviderid-on-workload-clusters) before enabling it. For a `ClusterClass`, put the switch on the `Beskar7ClusterTemplate`.
+The operator has to allow it first. The manager flag `--enable-node-provider-id` (Helm: `nodeProviderID.enabled`) is off by default. Without it the manager never connects to a workload cluster. Read [Setting `Node.spec.providerID`](security/index.md#setting-nodespecproviderid-on-workload-clusters) before enabling it. For a `ClusterClass`, put the switch on the `Beskar7ClusterTemplate`.
 
 Once the host is `Ready` and until the `Machine` has a `nodeRef`, a separate controller reads the workload Node named after the `Machine` and:
 

@@ -15,21 +15,21 @@ Out of scope: kernel exploits in the inspection image, BMC firmware bugs, and at
 
 ## Controls
 
-| # | Control | What it does |
-|---|---|---|
-| 1 | BMC TLS | Verifies the BMC certificate against the system roots or a `caBundleSecretRef` CA. `insecureSkipVerify: true` together with `caBundleSecretRef` is refused (`InsecureCABundleConflict`). The credentials Secret must name the CA Secret in its `bmc-ca-secret` annotation. |
-| 2 | BMC credentials | The credentials Secret lists the addresses it may be sent to in `bmc-addresses`. Anything else gets nothing (`CredentialsNotAuthorized`). The client refuses redirects and links to another scheme, host or port. Neither passwords nor their presence are logged. |
-| 3 | Callback bearer tokens | Seven routes on `:8082` need the host's per-host token. `/boot` uses a boot nonce and a rate limit. `/healthz` is open. Every failure is an opaque `401`. |
-| 3a | Signed annotations | Annotations written by callbacks and controllers carry an HMAC keyed by the host's token. |
-| 4 | Body cap | Inspection reports over 1 MiB get `413`. |
-| 5 | RBAC scope | Cluster-wide by default. `watchNamespaces` switches to a `Role` per namespace. See [RBAC hardening](rbac-hardening.md). |
-| 6 | Pod security | Non-root (65532), read-only root filesystem, no privilege escalation, all capabilities dropped, `RuntimeDefault` seccomp. |
-| 7 | NetworkPolicy | Optional, off by default. See [NetworkPolicy](configuration.md#networkpolicy). |
-| 8 | Container image | Multi-stage, `CGO_ENABLED=0`, distroless `nonroot` base, pinned by digest. |
-| 9 | Metrics | `/metrics` on `:8443` over HTTPS. The kube-apiserver authenticates each scrape, and the caller needs `capb7-metrics-reader`. `--secure-metrics=false` turns this off for development. |
-| 10 | `targetImageDigestURL` | Opt-in. Moves the image trust anchor to a checksum file. [Details](#10-image-digest-from-a-checksum-url-targetimagedigesturl). |
-| 11 | HTTP/1.1 only | The callback, webhook and metrics servers never speak HTTP/2. [Details](#11-http11-only-on-the-callback-webhook-and-metrics-servers). |
-| 12 | Node `providerID` | Opt-in. The only feature that connects the manager to workload clusters. [Details](#12-setting-nodespecproviderid-on-workload-clusters). |
+| Control | What it does |
+|---|---|
+| BMC TLS | Verifies the BMC certificate against the system roots or a `caBundleSecretRef` CA. `insecureSkipVerify: true` together with `caBundleSecretRef` is refused (`InsecureCABundleConflict`). The credentials Secret must name the CA Secret in its `bmc-ca-secret` annotation. |
+| BMC credentials | The credentials Secret lists the addresses it may be sent to in `bmc-addresses`. Anything else gets nothing (`CredentialsNotAuthorized`). The client refuses redirects and links to another scheme, host or port. Neither passwords nor their presence are logged. |
+| Callback bearer tokens | Seven routes on `:8082` need the host's per-host token. `/boot` uses a boot nonce and a rate limit. `/healthz` is open. Every failure is an opaque `401`. |
+| Signed annotations | Annotations written by callbacks and controllers carry an HMAC keyed by the host's token. |
+| Body cap | Inspection reports over 1 MiB get `413`. |
+| RBAC scope | Cluster-wide by default. `watchNamespaces` switches to a `Role` per namespace. See [RBAC hardening](rbac-hardening.md). |
+| Pod security | Non-root (65532), read-only root filesystem, no privilege escalation, all capabilities dropped, `RuntimeDefault` seccomp. |
+| NetworkPolicy | Optional, off by default. See [NetworkPolicy](configuration.md#networkpolicy). |
+| Container image | Multi-stage, `CGO_ENABLED=0`, distroless `nonroot` base, pinned by digest. |
+| Metrics | `/metrics` on `:8443` over HTTPS. The kube-apiserver authenticates each scrape, and the caller needs `capb7-metrics-reader`. `--secure-metrics=false` turns this off for development. |
+| `targetImageDigestURL` | Opt-in. Moves the image trust anchor to a checksum file. [Details](#image-digest-from-a-checksum-url-targetimagedigesturl). |
+| HTTP/1.1 only | The callback, webhook and metrics servers never speak HTTP/2. [Details](#http11-only-on-the-callback-webhook-and-metrics-servers). |
+| Node `providerID` | Opt-in. The only feature that connects the manager to workload clusters. [Details](#setting-nodespecproviderid-on-workload-clusters). |
 
 ### Callback tokens
 
@@ -37,7 +37,7 @@ The token is 32 random bytes, kept in the host's `<host>-bootstrap-token` Secret
 
 `PhysicalHost.status.bootstrap` only mirrors the Secret. It is never checked, so patching a host cannot mint a credential.
 
-### 3a. Annotations written by callbacks and controllers are bound to the per-host token
+### Annotations written by callbacks and controllers are bound to the per-host token
 
 Callbacks do not write `PhysicalHost.status`. They leave annotations on the host, and the `PhysicalHost` reconciler turns those into state:
 
@@ -52,7 +52,7 @@ To forge one you need the host's token Secret, which is the same access that rea
 
 The controllers and any callback-only instance must run the same version. A callback written by an older version has no binding, so upgrade while no host is `Inspecting` or `Deploying`.
 
-### 10. Image digest from a checksum URL (`targetImageDigestURL`)
+### Image digest from a checksum URL (`targetImageDigestURL`)
 
 `spec.targetImageDigest` is the only integrity check on the OS image, which may be served over plain HTTP. `spec.targetImageDigestURL` reads the digest from a `sha256sum`-style file instead. Read the trade-offs before you use it.
 
@@ -63,13 +63,13 @@ The controllers and any callback-only instance must run the same version. A call
 - **Nothing the server sends is shown.** Conditions and logs name the URL's host and a fixed reason such as `HTTP 404`. They never include a body, header or digest text.
 - **It does not block private addresses.** The checksum server is usually on the provisioning network. Anyone who can create a `Beskar7Machine` can make the manager open an HTTPS connection to any address it can reach, and can see from the condition whether it worked. They never see a body. If that matters, narrow the manager's egress ([NetworkPolicy](configuration.md#networkpolicy)).
 
-### 11. HTTP/1.1 only on the callback, webhook and metrics servers
+### HTTP/1.1 only on the callback, webhook and metrics servers
 
 The callback (`:8082`), webhook (`:9443`) and metrics (`:8443`) servers advertise only `http/1.1` in TLS ALPN. There is no flag to enable HTTP/2. The callback port is reachable from the provisioning network, and the protocol is negotiated before the bearer check, so an HTTP/2 bug there would need no credential.
 
 The inspector, iPXE, the kube-apiserver and Prometheus all work over HTTP/1.1. A client that offers only `h2` is refused at the handshake.
 
-### 12. Setting `Node.spec.providerID` on workload clusters
+### Setting `Node.spec.providerID` on workload clusters
 
 This is the only feature that makes the manager connect to a workload cluster. It needs two switches, both off by default:
 

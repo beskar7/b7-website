@@ -160,7 +160,7 @@ What to do:
    If your values set `controllerManager.image.repository`, change it to `ghcr.io/beskar7/manager` (or your mirror) first. `--reset-then-reuse-values` keeps your value, and the old path has no `v0.13.0` image.
 2. **Release manifest or kustomize.** Apply the new manifest. An overlay whose `images:` entry sets `newName: ghcr.io/projectbeskar/beskar7/beskar7` needs the new name.
 3. **Callback-only instances** from your own manifests: set the image to `ghcr.io/beskar7/manager:v0.13.0`.
-4. **Mirrors and admission policies** that copy or allow `ghcr.io/projectbeskar/…`: add `ghcr.io/beskar7/manager`, and `ghcr.io/beskar7/beskar7-inspector` if you mirror the inspector. Accept the new signing identity. The regexp in [Verify release artifacts](installation.md#verify-release-artifacts-supply-chain) accepts both orgs, but a policy pinned to the old identity rejects `v0.13.0`.
+4. **Mirrors and admission policies** that copy or allow `ghcr.io/projectbeskar/…`: add `ghcr.io/beskar7/manager`, and `ghcr.io/beskar7/beskar7-inspector` if you mirror the inspector. Accept the new signing identity. The regexp in [Verify release artifacts](installation.md#verify-release-artifacts) accepts both orgs, but a policy pinned to the old identity rejects `v0.13.0`.
 5. **clusterctl.** The old URL still works through GitHub's redirect. Update it anyway in `~/.cluster-api/clusterctl.yaml`:
 
    ```yaml
@@ -190,7 +190,7 @@ From `v0.10.2` or earlier, also do [`v0.10.2` → `v0.11.0`](#v0102-v0110-networ
     - Serve inspector `v0.5.0`'s `vmlinuz` and `initrd.img`, and point `--cleaning-image-url` (Helm `cleaning.imageURL`) at their base URL. Without the URL, a `Metadata` host stays `Cleaning` with `HostCleaned=False` (`CleaningNotConfigured`). With an older inspector the run times out after `--cleaning-timeout` (default `20m`, Helm `cleaning.timeout`) and the host is held in `Error`.
 
    Setting `Metadata` on an `Available` host does not wipe it. The wipe runs at its next release. A host created with `Metadata`, or arriving through `clusterctl move`, is wiped once before it is first `Available`. The wipe is not a secure erase. See [Disk cleaning on release](physicalhost.md#disk-cleaning-on-release).
-4. **Node providerID** needs `--enable-node-provider-id` (Helm `nodeProviderID.enabled`), and then only works for a `Beskar7Cluster` with `spec.setNodeProviderID: true`. Read [security control 12](security/index.md#12-setting-nodespecproviderid-on-workload-clusters) first. The per-distro image stages and `/oem/beskar7/provider-id` stay the default.
+4. **Node providerID** needs `--enable-node-provider-id` (Helm `nodeProviderID.enabled`), and then only works for a `Beskar7Cluster` with `spec.setNodeProviderID: true`. Read [Setting `Node.spec.providerID`](security/index.md#setting-nodespecproviderid-on-workload-clusters) first. The per-distro image stages and `/oem/beskar7/provider-id` stay the default.
 
 What you will see: a fourth controller, `beskar7machine-nodeproviderid`, in metrics and logs even with the flag off. Some `Ready`-path log lines moved to `V(1)`.
 
@@ -256,7 +256,7 @@ A security release with no CRD, API, RBAC, chart or contract change (still `v4.2
 - Keep your inspector. On physical servers use `v0.3.4` or later.
 - Upgrade callback-only instances in the same window. Until you can, firewall `:8082` to the provisioning network. The chart's NetworkPolicy (off by default) allows 8082 from any source.
 
-What you will see: the callback endpoint (`:8082`), the webhook server (`:9443`) and the metrics endpoint (`:8443`) now advertise only `http/1.1` and never serve HTTP/2. There is no flag to turn it back on. A client that offers only `h2` is refused at the TLS handshake (`no application protocol`). That includes an Ingress or proxy in front of `:8082` set to speak only HTTP/2 to the manager. Set it to HTTP/1.1. See [security control 11](security/index.md#11-http11-only-on-the-callback-webhook-and-metrics-servers).
+What you will see: the callback endpoint (`:8082`), the webhook server (`:9443`) and the metrics endpoint (`:8443`) now advertise only `http/1.1` and never serve HTTP/2. There is no flag to turn it back on. A client that offers only `h2` is refused at the TLS handshake (`no application protocol`). That includes an Ingress or proxy in front of `:8082` set to speak only HTTP/2 to the manager. Set it to HTTP/1.1. See [HTTP/1.1 only](security/index.md#http11-only-on-the-callback-webhook-and-metrics-servers).
 
 ```bash
 # The callback server now prints "1.1"; an earlier release prints "2".
@@ -267,7 +267,7 @@ curl --http2 -sk -o /dev/null -w '%{http_version}\n' https://<callback-host-and-
 
 Adds one optional field. Nothing is required unless you want it. From `v0.9.x`, go straight to `v0.10.1` through the [`v0.9.x` → `v0.10.0`](#v09x-v0100-callback-integrity-bmc-transport-rbac) steps.
 
-- `Beskar7Machine` and `Beskar7MachineTemplate` gain `spec.targetImageDigestURL`, an `https://` URL of a `sha256sum`-style file the controller reads instead of you pasting the digest. See [Naming the digest by URL](beskar7machine.md#naming-the-digest-by-url-targetimagedigesturl), and read the [trust trade-off](security/index.md#10-image-digest-from-a-checksum-url-targetimagedigesturl) first.
+- `Beskar7Machine` and `Beskar7MachineTemplate` gain `spec.targetImageDigestURL`, an `https://` URL of a `sha256sum`-style file the controller reads instead of you pasting the digest. See [Naming the digest by URL](beskar7machine.md#naming-the-digest-by-url-targetimagedigesturl), and read the [trust trade-off](security/index.md#image-digest-from-a-checksum-url-targetimagedigesturl) first.
 - `spec.targetImageDigest` is no longer required. A CEL rule requires exactly one of the two. Both set, or neither, is refused at admission.
 - New status fields `status.targetImageDigest` and `status.targetImageDigestURL`, and an `InfrastructureReady` reason `WaitingForTargetImageDigest`.
 

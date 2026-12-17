@@ -17,7 +17,7 @@ kubectl get pods -n cert-manager    # wait until they are Running
 
 ## Install
 
-Hosts reach the callback server on `:8082` while they PXE-boot, before they join any cluster network. The default address is cluster-internal and real hardware cannot reach it. Before you go to production, [set an external address](#settings-most-people-change).
+Hosts reach the callback server on `:8082` while they PXE-boot, before they join any cluster network. The default address is cluster-internal and real hardware cannot reach it. Before you go to production, [set an external address](#configuration).
 
 === "Helm"
 
@@ -82,9 +82,9 @@ kubectl get certificate -n capb7-system
 
 The controller pod should be `Running` within a minute, and the `Certificate` `Ready`.
 
-## Settings most people change
+## Configuration
 
-These are Helm values. The [chart `values.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/charts/beskar7/values.yaml) lists all of them, with comments.
+For all Helm values, see [`values.yaml`](https://github.com/beskar7/beskar7/blob/v0.15.1/charts/beskar7/values.yaml).
 
 | Value | What it does |
 |---|---|
@@ -138,7 +138,7 @@ kubectl annotate -n <namespace> beskar7machine <name> cluster.x-k8s.io/paused-  
 
 Rehearse a move on a lab cluster before you rely on it for a live workload cluster.
 
-## Verify release artifacts (supply chain)
+## Verify release artifacts
 
 Container images are signed with [cosign](https://docs.sigstore.dev/), keyless, bound to the release workflow's identity. The controller image also carries a signed SPDX SBOM attestation. Verify an image before you deploy it:
 
