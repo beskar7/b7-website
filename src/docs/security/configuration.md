@@ -143,7 +143,7 @@ Flags that affect security (`cmd/manager/main.go`):
 | `--trusted-proxies` | empty | CIDRs or IPs whose `X-Forwarded-For` the `/boot` rate limiter believes (Helm: `callback.trustedProxies`). |
 | `--controllers` | `all` | `none` runs a callback-only instance: no reconcilers, no webhook, no leader election. |
 | `--bmc-proxy` | empty (direct) | The proxy every BMC connection uses. See [above](#reaching-bmcs-through-a-proxy). |
-| `--enable-node-provider-id` | `false` | Let the manager set `Node.spec.providerID` on opted-in workload clusters. Read [control 12](index.md#12-setting-nodespecproviderid-on-workload-clusters) first. |
+| `--enable-node-provider-id` | `false` | Let the manager set `Node.spec.providerID` on opted-in workload clusters. Read [Setting `Node.spec.providerID`](index.md#setting-nodespecproviderid-on-workload-clusters) first. |
 | `--enable-host-pools` | `false` | Let a `Beskar7Machine` with `spec.poolRef` claim a host in another namespace. Needs the host pool ClusterRole (Helm: `hostPools.enabled`). See [PhysicalHostPool](../physicalhostpool.md). |
 | `--webhook-port` | `9443` | Webhook port. |
 | `--webhook-cert-dir` | `/tmp/k8s-webhook-server/serving-certs` | Webhook certificate directory. |

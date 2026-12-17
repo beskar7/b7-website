@@ -73,7 +73,7 @@ build-strict: install
 	$(MKDOCS) build --strict
 
 serve: install
-	$(MKDOCS) serve --dev-addr 127.0.0.1:$(PORT)
+	$(MKDOCS) serve --dev-addr 127.0.0.1:$(PORT) --watch overrides
 
 check: build-strict
 	$(PY) tools/check-site.py site
