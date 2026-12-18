@@ -61,7 +61,7 @@ r12-04   Ready        9m</pre>
         </li>
         <li>
           <h3>Install</h3>
-          <p>The OS image is downloaded, checked against its SHA-256 and written to disk.</p>
+          <p>The OS image is written to disk while its SHA-256 is computed; the server is configured and rebooted only if it matches the pinned digest.</p>
           <span class="b7-status b7-tone-progress">Deploying</span>
         </li>
         <li>
@@ -81,8 +81,8 @@ r12-04   Ready        9m</pre>
       </header>
       <dl class="b7-features">
         <div>
-          <dt>Works with any Redfish BMC</dt>
-          <dd>beskar7 only needs power control and a one-time network boot from the BMC. There is no vendor-specific code.</dd>
+          <dt>Designed for any Redfish BMC</dt>
+          <dd>beskar7 only needs power control and a one-time network boot from the BMC, with no vendor-specific code. One server model has passed a full run so far.</dd>
         </div>
         <div>
           <dt>Security first</dt>
@@ -90,11 +90,11 @@ r12-04   Ready        9m</pre>
         </div>
         <div>
           <dt>Bring your own OS</dt>
-          <dd>Use any cloud-init compatible image, like Ubuntu or a RHEL-compatible distro, or Kairos for immutable deployments.</dd>
+          <dd>Kairos images for immutable deployments, or raw cloud images such as Ubuntu, Debian or a RHEL-compatible distro that read cloud-init's NoCloud config drive (inspector v0.8.0 or later; not yet validated end to end).</dd>
         </div>
         <div>
           <dt>First-class Cluster API support</dt>
-          <dd>Works with clusterctl, ClusterClass, MachineDeployments and existing control-plane providers.</dd>
+          <dd>Works with clusterctl, with templates for Kairos on k0s and k3s, ClusterClass and MachineDeployments.</dd>
         </div>
         <div>
           <dt>Hardware checks</dt>
@@ -102,7 +102,7 @@ r12-04   Ready        9m</pre>
         </div>
         <div>
           <dt>Shared across teams</dt>
-          <dd>Teams in separate namespaces share one pool of servers, while BMC credentials stay with the admins.</dd>
+          <dd>With host pools turned on (off by default), teams in separate namespaces share one pool of servers, while BMC credentials stay with the admins.</dd>
         </div>
       </dl>
     </div>
@@ -113,7 +113,7 @@ r12-04   Ready        9m</pre>
       <div class="b7-stack">
         <span class="b7-overline">Get started</span>
         <h2 class="b7-h1" id="install-h">Install it</h2>
-        <p>Requires a management cluster with Cluster API v1.11 or later, and a network where servers can boot with DHCP and iPXE.</p>
+        <p>Requires Kubernetes v1.31 or later with Cluster API v1.11 or later, cert-manager v1.16 or later for Helm installs, and network boot infrastructure; see the installation guide.</p>
         <div class="b7-actions">
           <a class="b7-btn b7-btn--primary" href="{{ 'docs/installation/' | url }}">Installation guide</a>
           <a class="b7-btn b7-btn--secondary" href="{{ 'docs/quick-start/' | url }}">Quick start</a>
@@ -133,7 +133,7 @@ r12-04   Ready        9m</pre>
       <div class="b7-stack">
         <span class="b7-overline">Project status</span>
         <h2 class="b7-h1" id="status-h">Pre-1.0</h2>
-        <p class="b7-lead">beskar7 is pre-1.0: tested on <a href="{{ 'docs/hardware-compatibility/#tested-hardware' | url }}">physical hardware</a> and against emulated BMCs.</p>
+        <p class="b7-lead">beskar7 is pre-1.0. One server model has passed a full run on <a href="{{ 'docs/hardware-compatibility/#tested-hardware' | url }}">physical hardware</a> (beskar7 v0.15.1, inspector v0.7.0), and the Redfish code is tested against emulated BMCs.</p>
       </div>
       <dl class="b7-kv b7-release">
         <dt>Controller</dt><dd><a href="https://github.com/beskar7/beskar7/releases/tag/{{ v }}">{{ v }}</a></dd>

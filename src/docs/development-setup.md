@@ -53,11 +53,11 @@ kubectl get pods -n capb7-system
 To try the clusterctl install path, build a local repository and install from it:
 
 ```bash
-make clusterctl-override VERSION=v0.16.0
-clusterctl init --infrastructure beskar7:v0.16.0
+make clusterctl-override VERSION=v0.16.99-dev
+clusterctl init --infrastructure beskar7:v0.16.99-dev
 ```
 
-This needs the provider listed in `~/.cluster-api/clusterctl.yaml` (see [Installation](installation.md)). The components reference the image under that tag, so push your build as that tag or add an `images:` override.
+This needs the provider listed in `~/.cluster-api/clusterctl.yaml` (see [Installation](installation.md)). Use a version no release uses: clusterctl reads the override before GitHub, so a released version would replace that release on the machine. The components reference the image under that tag, so add an `images:` entry for `infrastructure-beskar7` that points at the image you built.
 
 ## See also
 

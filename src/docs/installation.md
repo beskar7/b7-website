@@ -43,7 +43,7 @@ Hosts reach the callback server on `:8082` while they PXE-boot, before they join
 === "clusterctl"
 
 
-    Every release publishes `infrastructure-components.yaml` and `metadata.yaml`, so `clusterctl init` installs beskar7 like any infrastructure provider. beskar7 is not in clusterctl's built-in list yet, so declare it in `~/.cluster-api/clusterctl.yaml`:
+    Every release from v0.5.0 on publishes `infrastructure-components.yaml` and `metadata.yaml`, so `clusterctl init` installs beskar7 like any infrastructure provider. beskar7 is not in clusterctl's built-in list yet, so declare it in `~/.cluster-api/clusterctl.yaml`:
 
     ```yaml
     providers:
@@ -63,7 +63,7 @@ Hosts reach the callback server on `:8082` while they PXE-boot, before they join
 
     This install creates the `capb7-system` namespace, a `ClusterIP` Service `capb7-controller-manager` on `:8082`, and a cert-manager `Certificate` named `capb7-serving-cert`. To expose the callback server, patch the Service to `LoadBalancer` or `NodePort`, or put an Ingress in front. Then add the external name to the `Certificate`'s `spec.dnsNames` or `spec.ipAddresses`. If the management cluster has no route to the provisioning network, run a [callback-only manager](ipxe-setup.md#management-cluster-off-the-provisioning-network-a-callback-only-instance) there instead.
 
-    To install a build from a source checkout, run `make clusterctl-override VERSION=v0.16.0` in the [beskar7 repository](https://github.com/beskar7/beskar7). It writes `~/.cluster-api/overrides/infrastructure-beskar7/v0.16.0/`, and `clusterctl init --infrastructure beskar7:v0.16.0` then uses it offline.
+    To install a build from a source checkout, run `make clusterctl-override VERSION=v0.16.99-dev` in the [beskar7 repository](https://github.com/beskar7/beskar7), with a version no release uses. It writes `~/.cluster-api/overrides/infrastructure-beskar7/v0.16.99-dev/`; add an `images:` entry for `infrastructure-beskar7` to your clusterctl config that points at the image you built, then run `clusterctl init --infrastructure beskar7:v0.16.99-dev`. Never use a released version: clusterctl reads the override before GitHub, so it would replace that release in every later `clusterctl init`, `generate cluster` and `upgrade` on the machine.
 
 === "Manifest"
 
@@ -88,7 +88,7 @@ For all Helm values, see [`values.yaml`](https://github.com/beskar7/beskar7/blob
 
 | Value | What it does |
 |---|---|
-| `bootstrap.urlBase` | Address hosts use to reach the callback server. Defaults to `https://<release>-controller-manager.<namespace>.svc:8082`, which hosts cannot reach. Set it to an external address. |
+| `bootstrap.urlBase` | Address hosts use to reach the callback server. Defaults to `https://capb7-controller-manager.<namespace>.svc:8082` (from `fullnameOverride`, default `capb7`), which hosts cannot reach. Set it to an external address. |
 | `callback.service.type` | `ClusterIP` (default), `LoadBalancer` or `NodePort`. Or leave it and use your own Ingress. |
 | `callback.externalNames`, `callback.externalIPs` | Names and IPs the serving certificate must cover. The host in `bootstrap.urlBase` must be one of them. The inspector has no way to skip certificate checks. |
 | `callback.service.externalTrafficPolicy` | Set `Local` to keep each host's real source address. See [rate limiting](ipxe-setup.md#preserve-the-client-address-or-the-rate-limiter-will-bite). |
