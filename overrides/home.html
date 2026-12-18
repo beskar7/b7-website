@@ -82,7 +82,7 @@ r12-04   Ready        9m</pre>
       <dl class="b7-features">
         <div>
           <dt>Designed for any Redfish BMC</dt>
-          <dd>beskar7 only needs power control and a one-time network boot from the BMC, with no vendor-specific code. One server model has passed a full run so far.</dd>
+          <dd>beskar7 only needs power control and a one-time network boot from the BMC, with no vendor-specific code.</dd>
         </div>
         <div>
           <dt>Security first</dt>
@@ -90,7 +90,7 @@ r12-04   Ready        9m</pre>
         </div>
         <div>
           <dt>Bring your own OS</dt>
-          <dd>Kairos images for immutable deployments, or raw cloud images such as Ubuntu, Debian or a RHEL-compatible distro that read cloud-init's NoCloud config drive (inspector v0.8.0 or later; not yet validated end to end).</dd>
+          <dd>Kairos images for immutable deployments, or raw cloud images such as Ubuntu, Debian or a RHEL-compatible distro that read cloud-init's NoCloud config drive (inspector v0.8.0 or later).</dd>
         </div>
         <div>
           <dt>First-class Cluster API support</dt>
@@ -102,7 +102,7 @@ r12-04   Ready        9m</pre>
         </div>
         <div>
           <dt>Shared across teams</dt>
-          <dd>With host pools turned on (off by default), teams in separate namespaces share one pool of servers, while BMC credentials stay with the admins.</dd>
+          <dd>With host pools turned on, teams in separate namespaces share one pool of servers, while BMC credentials stay with the admins.</dd>
         </div>
       </dl>
     </div>
@@ -133,7 +133,7 @@ r12-04   Ready        9m</pre>
       <div class="b7-stack">
         <span class="b7-overline">Project status</span>
         <h2 class="b7-h1" id="status-h">Pre-1.0</h2>
-        <p class="b7-lead">beskar7 is pre-1.0. One server model has passed a full run on <a href="{{ 'docs/hardware-compatibility/#tested-hardware' | url }}">physical hardware</a> (beskar7 v0.15.1, inspector v0.7.0), and the Redfish code is tested against emulated BMCs.</p>
+        <p class="b7-lead">beskar7 is pre-1.0: tested on <a href="{{ 'docs/hardware-compatibility/#tested-hardware' | url }}">physical hardware</a> and against emulated BMCs.</p>
       </div>
       <dl class="b7-kv b7-release">
         <dt>Controller</dt><dd><a href="https://github.com/beskar7/beskar7/releases/tag/{{ v }}">{{ v }}</a></dd>

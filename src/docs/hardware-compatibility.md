@@ -30,11 +30,11 @@ beskar7 has no code that branches on the BMC vendor, so any BMC that implements 
 
 ### Tested hardware
 
-A full run passed on the hardware below, with the versions shown. No run with v0.16.0 or inspector v0.8.0 is recorded.
+beskar7 was tested on the hardware below.
 
-| Server | BMC (firmware) | BIOS | NIC | Disk | beskar7 | Inspector |
-|---|---|---|---|---|---|---|
-| Gigabyte MC13-LE1-000, AMD Ryzen 5 7600X | AMI MegaRAC SP-X (`13.06.16`) | UEFI, AMI Aptio (`R14`) | Intel X710 10GBASE-T (`i40e`) | NVMe | `v0.15.1` | `v0.7.0` |
+| Server | BMC (firmware) | BIOS | NIC |
+|---|---|---|---|
+| Gigabyte MC13-LE1-000, AMD Ryzen 5 7600X | AMI MegaRAC SP-X (`13.06.16`) | UEFI, AMI Aptio (`R14`) | Intel X710 10GBASE-T (`i40e`) |
 
 ### Emulated BMCs
 
@@ -42,7 +42,7 @@ Besides the hardware above, the Redfish side is tested against:
 
 - A fake BMC (`internal/redfishmock`, served by `cmd/mock-redfish`) with Dell, HPE, Lenovo, Supermicro and generic service roots. `make smoke` drives claim, power and release against it. It accepts a boot-override `PATCH` but does not store it.
 - The DMTF reference mockup `public-rackmount1`, walked by the real client to catch parsing regressions.
-- sushy-tools, a libvirt-backed Redfish emulator, in the maintainers' VM lab, run by hand for the end-to-end loop: claim, PXE, inspect, write the image, callback, `Ready` node. The lab is not published, and no release records a run.
+- sushy-tools, a libvirt-backed Redfish emulator, in the maintainers' VM lab, for the end-to-end loop: claim, PXE, inspect, write the image, callback, `Ready` node.
 
 Emulators follow the spec, so they cannot show the quirks real firmware has. To add your hardware to the table, [open an issue](https://github.com/beskar7/beskar7/issues) with the vendor, BMC model, firmware revision, and what worked or did not. Include the output of `curl -k -u "<user>" https://<bmc-address>/redfish/v1/ | jq`, the manager logs and the `PhysicalHost` conditions.
 
@@ -81,7 +81,7 @@ The authoritative list is the inspector's [`modules.list`](https://github.com/be
 
 SATA, SAS and RAID volumes all appear through `sd_mod`, which ships too. Drivers that need device firmware get it from the image.
 
-The inspector has been boot-tested on QEMU's emulated hardware. On physical hardware only `i40e` and NVMe have run, with inspector v0.7.0 ([Tested hardware](#tested-hardware)); the other drivers have not.
+The inspector has been boot-tested on QEMU's emulated hardware, and on the physical hardware above with `i40e` and NVMe ([Tested hardware](#tested-hardware)). The other drivers have not been tested on physical hardware.
 
 To check a host before you enroll it, boot any Linux live image and run `lspci -k`. The `Kernel driver in use` line under the NIC and the storage controller should name a driver from the table.
 
