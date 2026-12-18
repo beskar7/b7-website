@@ -1,6 +1,6 @@
 # Beskar7ClusterTemplate
 
-`Beskar7ClusterTemplate` lets a [`ClusterClass`](https://cluster-api.sigs.k8s.io/tasks/experimental-features/cluster-class/) use beskar7. The class points `spec.infrastructure.templateRef` at one, and Cluster API's topology controller creates one `Beskar7Cluster` per `Cluster` from it. No controller or webhook acts on it.
+`Beskar7ClusterTemplate` lets a [`ClusterClass`](https://cluster-api.sigs.k8s.io/user/guide/configuration/cluster-class/) use beskar7. The class points `spec.infrastructure.templateRef` at one, and Cluster API's topology controller creates one `Beskar7Cluster` per `Cluster` from it. No controller or webhook acts on it.
 
 ```yaml
 apiVersion: infrastructure.cluster.x-k8s.io/v1beta2

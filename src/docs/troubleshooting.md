@@ -441,4 +441,4 @@ kubectl get beskar7machine -A -o yaml > beskar7machines.yaml
 kubectl get events -A > events.txt
 ```
 
-Say which beskar7 and Kubernetes versions you run, what the BMC is (vendor and firmware), what you tried, and what happened instead. Questions go to [GitHub Discussions](https://github.com/beskar7/beskar7/discussions).
+Say which beskar7 and Kubernetes versions you run, what the BMC is (vendor and firmware), what you tried, and what happened instead. Questions go to [issues](https://github.com/beskar7/beskar7/issues).

@@ -1,6 +1,6 @@
 # Cluster templates
 
-Each release ships templates for `clusterctl generate cluster`. They render a whole workload cluster on [Kairos](https://kairos.io/) with k0s or k3s: a control plane, a worker pool and the beskar7 objects for both.
+From v0.16.0, each release ships templates for `clusterctl generate cluster`. They render a whole workload cluster on [Kairos](https://kairos.io/) with k0s or k3s: a control plane, a worker pool and the beskar7 objects for both.
 
 | Flavor | Distribution | What it renders |
 |---|---|---|
