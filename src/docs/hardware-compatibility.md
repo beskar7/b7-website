@@ -35,6 +35,7 @@ beskar7 was tested on the hardware below.
 | Server | BMC (firmware) | BIOS | NIC |
 |---|---|---|---|
 | Gigabyte MC13-LE1-000, AMD Ryzen 5 7600X | AMI MegaRAC SP-X (`13.06.16`) | UEFI, AMI Aptio (`R14`) | Intel X710 10GBASE-T (`i40e`) |
+| Supermicro SYS-6029TP-H-EI012, 2x Intel Xeon Gold 6150 | Supermicro BMC (`01.74.14`, Redfish `1.8.0`) | UEFI, Supermicro BIOS (`4.3`) | Intel 10 GbE (`i40e`) |
 
 ### Emulated BMCs
 
