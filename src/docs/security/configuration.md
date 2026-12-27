@@ -181,7 +181,7 @@ The policy allows ingress from any source on `:8443` (metrics, still gated by `c
 
 Egress is open to DNS, the API server (TCP 443 and 6443) and TCP 80, 8000 and 8443 anywhere. The manager needs that because BMCs are at arbitrary IPs. It also covers a checksum server for `targetImageDigestURL` on port 443. With `nodeProviderID.enabled`, the chart adds the ports in `nodeProviderID.apiServerPorts` (default none).
 
-Policies add up. A second policy next to the built-in one can only open more. To narrow egress to your BMC subnet, turn the built-in policy off and apply a full policy of your own. [`examples/security/production.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/security/production.yaml) has one. Its egress:
+Policies add up. A second policy next to the built-in one can only open more. To narrow egress to your BMC subnet, turn the built-in policy off and apply a full policy of your own. [`examples/security/production.yaml`](https://github.com/beskar7/beskar7/blob/v0.17.0/examples/security/production.yaml) has one. Its egress:
 
 ```yaml
 egress:

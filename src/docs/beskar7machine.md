@@ -34,9 +34,10 @@ Namespaced, category `cluster-api`. `clusterctl move` moves a machine through it
 | `targetImageDigest` | string | | `sha256:<64 hex>` of the image. The inspector refuses a mismatch ([inspector contract](inspector-contract.md) §8.1). |
 | `targetImageDigestURL` | string | | HTTPS URL of a checksum file, instead of the digest. Max 2048 characters. See [below](#naming-the-digest-by-url-targetimagedigesturl). |
 | `targetImageLayout` | `Kairos` or `Generic` | `Kairos` | Where the per-host data goes on the disk. `Generic` is for cloud images. Immutable on a machine. See [below](#cloud-images-targetimagelayout-generic). |
-| `targetDisk` | string | smallest eligible disk | Disk to write to, by kernel name (`/dev/nvme0n1`, `sda`). `/dev/disk/by-id` paths do not work: the inspector has no udev. The inspector aborts if the disk is not eligible. |
+| `targetDisk` | string | smallest eligible disk | Disk to write to: a kernel name (`/dev/nvme0n1`, `sda`) or, with inspector `v0.9.0` or later, a `/dev/disk/by-id` or `/dev/disk/by-path` link. An older inspector fails the run on a link. A link, unlike a kernel name, does not move to another disk between boots. The inspector aborts if the disk is missing or not eligible. |
 | `staticIP` | string | DHCP | Static address for the provisioning NIC, as `<ip>::<gw>:<mask>[:<dns>]`, for example `192.168.150.10::192.168.150.1:255.255.255.0`. |
-| `hardwareRequirements` | object | none | `minCPUCores`, `minMemoryGB`, `minDiskGB` (each at least 1) and `matchAt`. |
+| `hardwareRequirements` | object | none | `minCPUCores`, `minMemoryGB`, `minDiskGB` (each at least 1), `pciDevices` and `matchAt`. |
+| `hardwareRequirements.pciDevices` | list | none | PCI devices the host must have, such as GPUs. At most 16 entries. Needs inspector `v0.9.0`. See [below](#pci-device-requirement). |
 | `hardwareRequirements.matchAt` | `Inspection` or `Claim` | `Inspection` | When the minimums are checked. See [below](#matching-hardware-at-claim-hardwarerequirementsmatchat-claim). |
 | `hostSelector` | label selector | any host | Only claim hosts with matching labels. |
 | `poolRef` | string | none | Claim from a `PhysicalHostPool`, possibly in another namespace. Immutable on a machine. See [PhysicalHostPool](physicalhostpool.md). |
@@ -65,7 +66,7 @@ spec:
 You cannot change the layout of an existing machine. Unset and `Kairos` count as the same value.
 
 !!! note
-    The upstream example for this layout is marked as not yet validated end to end on lab hardware. Try it on a few hosts first.
+    This layout has run end to end in the maintainers' VM lab with Ubuntu 24.04, Debian 13 and Rocky Linux 9. Try it on a few of your own hosts first.
 
 ### What it needs
 
@@ -77,7 +78,7 @@ You cannot change the layout of an existing machine. Unset and `Kairos` count as
 
 All three failures are terminal. `Kairos` machines are not checked for any of them.
 
-A topology cluster names its Machines `<cluster>-<machinedeployment>-<hash>-<hash>-<hash>`, so a long cluster or `MachineDeployment` name can go over 63 characters and fail the whole pool.
+Cluster API shortens the Machine names it generates for a `MachineDeployment` or a `KubeadmControlPlane` to 63 characters. For those, only a dot in the cluster or pool name fails them.
 
 ### Picking an image
 
@@ -99,7 +100,7 @@ joinConfiguration:
         value: "{{ ds.meta_data.provider_id }}"
 ```
 
-Instead of the `provider-id` argument, you can let [the controller set it](#the-controller-sets-it-opt-in). A worker pool example is [`examples/generic-cloud-image.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/generic-cloud-image.yaml).
+Instead of the `provider-id` argument, you can let [the controller set it](#the-controller-sets-it-opt-in). A worker pool example is [`examples/generic-cloud-image.yaml`](https://github.com/beskar7/beskar7/blob/v0.17.0/examples/generic-cloud-image.yaml).
 
 The config drive has no file permissions, so the join secret in `user-data` is readable by anyone who can mount it. On the installed OS that is root. See [Security](security/index.md#what-is-not-enforced). The wire details are in the [inspector contract §9.5](inspector-contract.md#95-generic-layout-v5).
 
@@ -137,7 +138,7 @@ Limits of the fetch:
 
 A machine claims the first `Available` `PhysicalHost` in its namespace. Two things narrow that, and both must match:
 
-- `spec.hostSelector` is a label selector (`matchLabels` and `matchExpressions`) over the host's labels. Give a control plane and a worker pool different labels and they draw from separate hosts. See [`examples/host-selector.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/host-selector.yaml).
+- `spec.hostSelector` is a label selector (`matchLabels` and `matchExpressions`) over the host's labels. Give a control plane and a worker pool different labels and they draw from separate hosts. See [`examples/host-selector.yaml`](https://github.com/beskar7/beskar7/blob/v0.17.0/examples/host-selector.yaml).
 - `Machine.spec.failureDomain` restricts the claim to hosts with that `topology.kubernetes.io/zone` label. A host without the label is never a candidate.
 
 ```yaml
@@ -163,7 +164,7 @@ If hosts are `Available` but none fits, `PhysicalHostAssociated=False` carries `
 
 | `matchAt` | Behaviour |
 |---|---|
-| `Inspection` (default) | The minimums are checked against the report of this claim's own inspection. A miss is terminal: `HardwareRequirementsNotMet`. |
+| `Inspection` (default) | The minimums are checked against the report of this claim's own inspection. A miss is terminal: `HardwareRequirementsNotMet`. The disk is untouched: the inspector gets the bootstrap data, and starts writing, only after the check passes. In `v0.16.1` and earlier it did not wait for the check, so a miss could still erase the disk. |
 | `Claim` | The minimums also filter the claim. Only a host that already has an inspection report meeting them is a candidate. |
 
 ```yaml
@@ -176,7 +177,33 @@ spec:
 
 A host gets a report from an earlier claim or from an [onboarding run](physicalhost.md#onboarding). A host with neither is skipped. Releasing a host keeps its report, but a wipe drops it. So a host with `spec.cleaning.mode: Metadata`, which includes every `PhysicalHostPool` member, needs a new onboarding run after each wipe before it matches.
 
-When no host qualifies, the machine waits with `NoMatchingPhysicalHost`. The message says how many hosts were skipped for having no report and how many for a report that falls short. This is not terminal. The fresh report from the claim's own run is still validated after inspection, and a miss there is terminal. `matchAt: Claim` does nothing unless a minimum is set.
+When no host qualifies, the machine waits with `NoMatchingPhysicalHost`. The message says how many hosts were skipped for having no report and how many for a report that falls short. This is not terminal. The fresh report from the claim's own run is still validated after inspection, and a miss there is terminal. `matchAt: Claim` does nothing unless a minimum or a `pciDevices` entry is set.
+
+A `pciDevices` entry filters the claim too, so a host whose stored report lists no PCI devices is skipped. That includes every report stored before you upgraded the controller and the inspector to handle `pciDevices`: inspect those hosts again, for example with a new [onboarding request](physicalhost.md#onboarding). The wait message counts these hosts apart from those that fall short.
+
+## PCI device requirement
+
+*From v0.17.0.* `spec.hardwareRequirements.pciDevices` asks for PCI devices, such as GPUs or DPUs, by the raw IDs in the inspection report. It needs an inspector at contract `v5.1` or later (inspector `v0.9.0`).
+
+```yaml
+spec:
+  hardwareRequirements:
+    pciDevices:
+      - vendorID: "10de"     # NVIDIA
+        classCode: "0302"    # 3D controllers, any programming interface
+        minCount: 2
+      - vendorID: "15b3"     # Mellanox
+        deviceID: "101d"     # ConnectX-6 Dx
+        minCount: 1
+```
+
+- Each entry sets `minCount` (at least 1) and at least one of `vendorID`, `deviceID` and `classCode`. There can be at most 16 entries.
+- A device counts for an entry when it matches every field the entry sets. `vendorID` and `deviceID` match exactly. `classCode` is a prefix of 2, 4 or 6 digits. All are lower-case hex without `0x`. Quote them, because YAML reads `0302` as a number.
+- Every entry must be met. Entries are counted apart, so one device can count towards several.
+- The report lists PCI functions, not cards. A GPU often has an audio function with the same vendor ID, and a two-port NIC has two functions, so set `classCode` or `deviceID` too, not only `vendorID`. SR-IOV virtual functions count.
+- `lspci -nn` on a host prints the class, vendor and device IDs.
+
+A report that lists no PCI devices fails every entry with `report lists no PCI devices`, because it says nothing about the hardware: the inspector is older than `v5.1`, could not read the devices, or sent a list that breaks the contract. In the last case the message adds why the list was discarded, and so does `PhysicalHost.status.inspectionReport.pciDevicesError`.
 
 ## Reconcile flow
 
@@ -188,10 +215,10 @@ Each step lines up with a state of the claimed `PhysicalHost` (see [State Manage
 4. Check bootstrap data. If `Machine.Spec.Bootstrap.DataSecretName` is unset, wait (`WaitingForBootstrapData`). If the Secret does not exist, fail with `BootstrapDataUnavailable`. With `Generic`, fail with `BootstrapFormatUnsupported` if its format is not `cloud-config`. The check stops once the machine is provisioned, so deleting the Secret later does not fail a running node.
 5. Start inspection once the host is `InUse`: mint the per-host bearer token and boot nonce in `<host>-bootstrap-token`, set PXE as the boot source, power the host on (or restart it if it is already on), and set the signed `inspection-request: inspect` annotation. See [PhysicalHost → Inspection requests](physicalhost.md#inspection-requests).
 6. Wait for inspection. After `--inspection-timeout` (default 10 minutes) the machine fails with `InspectionTimedOut`.
-7. Validate the report against `hardwareRequirements`. A miss fails the machine with `HardwareRequirementsNotMet`. With `Generic`, a report from an inspector older than contract `v5` fails it with `InspectorContractUnsupported`.
-8. Signal `inspect-complete`. The host moves to `Deploying` and the inspector writes the image and reports back (see [inspector contract](inspector-contract.md)).
+7. Validate the report against `hardwareRequirements`, counting the devices in `report.pciDevices` for each `pciDevices` entry. A miss fails the machine with `HardwareRequirementsNotMet`. With `Generic`, a report from an inspector older than contract `v5` fails it with `InspectorContractUnsupported`.
+8. Signal `inspect-complete`. The host moves to `Deploying`. Until then `/bootstrap` answers `404` and the inspector keeps polling it. Then the inspector writes the image and reports back (see [inspector contract](inspector-contract.md)).
 9. Wait for deployment. After `--deployment-timeout` (default 20 minutes) the machine fails with `DeploymentTimedOut`. A `/provision-failed` report fails it with `DeploymentFailed`.
-10. When the host reaches `Ready`, set `spec.providerID`, copy the host's addresses, and set `InfrastructureReady=True`, `status.ready=true` and `status.initialization.provisioned=true`. The host's callback token is cut to 5 minutes.
+10. When the host reaches `Ready`, set `spec.providerID` and set `InfrastructureReady=True`, `status.ready=true` and `status.initialization.provisioned=true`. The host's callback token is cut to 5 minutes.
 11. Optional: link the workload Node (see [ProviderID & Node association](#providerid-node-association)).
 
 Until the host is provisioned, `InfrastructureReady` stays `False` with reason `PhysicalHostNotReady`.
@@ -203,7 +230,7 @@ All conditions are standard `metav1.Condition` entries. A `True` condition also 
 | Type | Meaning | True reason | Other reasons |
 |---|---|---|---|
 | `Ready` | Summary of the three above. | Derived. | Derived. |
-| `InfrastructureReady` | The host is `Ready` and `providerID` is set. | `Provisioned` | Not terminal: `PhysicalHostNotReady`, `WaitingForBMC`, `WaitingForTargetImageDigest`, `WaitingForNetworkData`, `BootstrapCredentialsConflict`, `WaitingForHostAdoption`. Terminal: see [Terminal failures](#terminal-failures). |
+| `InfrastructureReady` | The host is `Ready` and `providerID` is set. | `Provisioned` | Not terminal: `PhysicalHostNotReady`, `WaitingForBMC`, `WaitingForTargetImageDigest`, `WaitingForNetworkData`, `WaitingForBootHook`, `BootstrapCredentialsConflict`, `WaitingForHostAdoption`. Terminal: see [Terminal failures](#terminal-failures). |
 | `PhysicalHostAssociated` | A host is claimed. | `PhysicalHostAssociated` | `WaitingForPhysicalHost`, `NoMatchingPhysicalHost`, `PhysicalHostAssociationFailed`, `PoolNotAvailable`, `InvalidHostSelector` (terminal). |
 | `BootstrapDataReady` | The bootstrap Secret is named and exists. | `BootstrapDataReady` | `WaitingForBootstrapData`, `BootstrapDataUnavailable` (terminal), `BootstrapFormatUnsupported` (terminal). |
 | `PoolClaimValid` | A host claimed through `poolRef` in another namespace is still in the pool and the pool still grants this namespace. Not part of `Ready`. | `PoolClaimValid` | `PoolGrantRevoked` (see [PhysicalHostPool](physicalhostpool.md#rules)). |
@@ -218,6 +245,7 @@ What the non-terminal `InfrastructureReady` reasons mean:
 | `WaitingForBMC` | The host cannot reach its BMC, or its credentials Secret does not authorise the BMC's address. See [below](#a-bmc-outage-is-not-a-terminal-failure). |
 | `WaitingForTargetImageDigest` | The checksum file does not resolve yet. No host is claimed. |
 | `WaitingForNetworkData` | The host's network data Secret cannot be served yet. The host is not booted. See [API Reference](api-reference.md#specnetworkdatasecretref). |
+| `WaitingForBootHook` | The claimed host carries a `pre-boot.hook.beskar7.infrastructure.cluster.x-k8s.io/` annotation. The host is not booted until its owners remove it. See [PhysicalHost → Holding a boot](physicalhost.md#holding-a-boot). |
 | `BootstrapCredentialsConflict` | A Secret the host does not own sits under its `<host>-bootstrap-token` name. Delete it and the next pass creates the host's own. |
 | `WaitingForHostAdoption` | The host named by `providerID` is `InUse`, as right after `clusterctl move`. The machine adopts it without re-inspecting. |
 
@@ -235,17 +263,17 @@ A terminal failure sets `status.phase: Failed`, `status.ready: false`, and `Infr
 | `BootstrapFormatUnsupported` | A `Generic` machine's bootstrap Secret has a `format` other than `cloud-config`, such as `ignition`. |
 | `InspectorContractUnsupported` | A `Generic` machine's inspector declared no contract version, or one below `v5`. Update the inspector files at `inspectionImageURL`. |
 | `InvalidMachineHostname` | A `Generic` machine's owner `Machine` name is not a single DNS label. Rename what generates it, such as the `MachineDeployment`, and roll it. |
-| `HardwareRequirementsNotMet` | The inspection report is below `hardwareRequirements`. |
+| `HardwareRequirementsNotMet` | The inspection report is below `hardwareRequirements` (CPU, memory, disk or PCI devices). |
 | `InvalidHostSelector` | `spec.hostSelector` cannot be parsed. Fix the template and roll the machine. |
 | `InspectionTimedOut` | No inspection report within `--inspection-timeout` (default 10 minutes). |
-| `InspectionFailed` | The host reported `inspectionPhase=Failed`. The `PhysicalHost` controller does not set that phase in v0.16.0, so a failed inspection ends as `InspectionTimedOut`. |
+| `InspectionFailed` | The host reported `inspectionPhase=Failed`. The `PhysicalHost` controller does not set that phase in v0.17.0, so a failed inspection ends as `InspectionTimedOut`. |
 | `DeploymentTimedOut` | The host stayed in `Deploying` longer than `--deployment-timeout` (default 20 minutes). |
 | `DeploymentFailed` | The inspector reported `POST /api/v1/provision-failed`: image fetch, digest check, disk write, or the `COS_OEM` inject or config drive failed. |
 | `PhysicalHostError` | The claimed host went to `Error` for a BMC-level reason that needs a change to clear: missing or refused credentials, a rejected certificate, a malformed address, a BMC with no `ComputerSystem`, or the `insecureSkipVerify`/CA-bundle conflict. Only before inspection, while the host is `InUse`. An unreachable BMC is not one of these. |
 
 To recover, delete the `Beskar7Machine` and its owner `Machine`. The host returns to `Available`.
 
-A failed machine keeps its host claimed until deleted, so the first reconcile after the failure shortens the host's callback token to 5 minutes. That covers the inspector's retries of a lost `/provision-failed` reply. After that, callbacks get `401`. The cut waits while the host is in an `Error` about its BMC.
+A failed machine keeps its host claimed until deleted, so the first reconcile after the failure shortens the host's callback token to 5 minutes. That covers the inspector's retries of a lost `/provision-failed` reply. During that time the token opens only `/provisioned` and `/provision-failed`: the inspection report, `/bootstrap` and `/network-data` answer `401` at once, so an inspector that comes back late cannot install a machine that has already failed. After the 5 minutes, all callbacks get `401`. The cut waits while the host is in an `Error` about its BMC.
 
 ### A BMC outage is not a terminal failure
 
@@ -254,7 +282,7 @@ An unreachable BMC (refused connection, no route, DNS failure, timeout, 502/503/
 | Host was | Machine does |
 |---|---|
 | `InUse` (before inspection) | Waits with `InfrastructureReady=False`, reason `WaitingForBMC`. Rechecks every 30 seconds and when the host changes. Starts inspection once the host is back at `InUse`. |
-| `Inspecting`, `Deploying` or `Ready` | Carries on. The inspector and the installed OS do not need the BMC. A host can finish provisioning during the outage. A provisioned machine stays `Ready`. The timeouts keep running. |
+| `Inspecting`, `Deploying` or `Ready` | Carries on. The inspector and the installed OS do not need the BMC. A host can finish provisioning during the outage, except that with an inspector of contract `v5.2` or later the host then waits in `Deploying` for the BMC to power it on, and the machine waits with it. A provisioned machine stays `Ready`. The timeouts keep running. |
 | Failed by the run (`/provision-failed`, inspection timeout) | Fails with `DeploymentFailed` or `InspectionTimedOut` as usual. |
 
 A credentials Secret that does not authorise the BMC's address is handled the same way. The host sends nothing to the BMC and reports `CredentialsNotAuthorized`. This does not clear by itself. Annotate the Secret and the host recovers at once, with no reprovisioning. See [PhysicalHost → Binding the credentials to their BMC](physicalhost.md#binding-the-credentials-to-their-bmc).
@@ -263,7 +291,7 @@ A credentials Secret that does not authorise the BMC's address is handled the sa
 
 ### Remediating with a `MachineHealthCheck`
 
-beskar7 never retries a failed machine ([inspector contract §12](inspector-contract.md#12-retry-policy)). Replacing it is a `MachineHealthCheck`'s job. [`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/machinehealthcheck.yaml) is the recommended one. The check sees only status and duration, never the reason, in two ways:
+beskar7 never retries a failed machine ([inspector contract §12](inspector-contract.md#12-retry-policy)). Replacing it is a `MachineHealthCheck`'s job. [`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.17.0/examples/machinehealthcheck.yaml) is the recommended one. The check sees only status and duration, never the reason, in two ways:
 
 - An `unhealthyMachineConditions` entry on `InfrastructureReady`. The `Machine`'s condition is `False` from the moment the `Machine` exists until the host is provisioned. Waiting for a host, bootstrap data, a digest or the BMC all count, and so does a terminal failure.
 - `nodeStartupTimeoutSeconds`. It replaces a `Machine` that still has no Node after the timeout, counted from the `Machine`'s creation, so it also runs during provisioning. Cluster API defaults it to 600 seconds, which replaces machines that are still deploying.
@@ -280,6 +308,7 @@ Raise both whenever you raise either flag. Also:
 - A machine that fails while provisioning is replaced when `nodeStartupTimeoutSeconds` runs out, however early it failed.
 - A machine that fails after its Node joined is replaced by the `InfrastructureReady` check, 90 minutes later. A BMC fault does not fail a provisioned machine. Annotate the `Machine` with `cluster.x-k8s.io/skip-remediation` if you want to decide by hand.
 - A pool with more replicas than free hosts is replaced over and over. Size it to the inventory.
+- A [pre-boot hook](physicalhost.md#holding-a-boot) on the claimed host holds the machine before `InfrastructureReady` is `True`, so the hold counts against `nodeStartupTimeoutSeconds`. Size it for provisioning plus the longest hold you expect.
 - `timeoutSeconds: 0` on the `InfrastructureReady` check replaces every machine the first time the check sees it.
 
 ## Deletion
@@ -335,7 +364,7 @@ It reaches the workload cluster with the `<cluster>-kubeconfig` Secret, which is
 
 Tell the kubelet the value beskar7 assigns, before it first registers. The value is only known once you know which `PhysicalHost` the machine uses, so put it in the per-machine bootstrap config.
 
-k3s (see [`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k3s-node.yaml)):
+k3s (see [`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.17.0/examples/kairos-k3s-node.yaml)):
 
 ```yaml
 k3s:
@@ -359,14 +388,14 @@ Other distros: set the kubelet `--provider-id` flag to the same value.
 
 This section is for `Kairos` images. For `Generic` ones, see [Node name and provider ID](#node-name-and-provider-id).
 
-A shared `Beskar7MachineTemplate` cannot know which host a replica will claim. The inspector writes the right value to `/oem/beskar7/provider-id` during provisioning (contract v4.2), and an image-side stage turns it into the kubelet flag. One image and one template then serve every replica. Examples: [k3s](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-providerid-stage.yaml) and [k0s](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k0s-providerid-stage.yaml). [Building a target image](building-images.md) shows how to bake them into `COS_OEM`.
+A shared `Beskar7MachineTemplate` cannot know which host a replica will claim. The inspector writes the right value to `/oem/beskar7/provider-id` during provisioning (contract v4.2), and an image-side stage turns it into the kubelet flag. One image and one template then serve every replica. Examples: [k3s](https://github.com/beskar7/beskar7/blob/v0.17.0/examples/kairos-providerid-stage.yaml) and [k0s](https://github.com/beskar7/beskar7/blob/v0.17.0/examples/kairos-k0s-providerid-stage.yaml). [Building a target image](building-images.md) shows how to bake them into `COS_OEM`.
 
 Two constraints fail silently if ignored:
 
 - The stage must be a yip config in the image's `/oem` (top-level `name:` plus `stages:`). Kairos ignores a `stages:` block inside a `#cloud-config` bootstrap Secret.
 - It must run before the distro first starts. A Node's `providerID` is immutable once set, so a node that joined without the flag has to be re-provisioned.
 
-k0s has no working kubelet-flag route. Its stage patches `Node.spec.providerID` from `/oem/beskar7/provider-id` right after the node registers, using the node's own kubelet kubeconfig, which workers have too. A k0s image also needs [`examples/kairos-k0s-start-gate.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k0s-start-gate.yaml), or a k0s control plane does not form (see [Building a target image → k0s: the start gate](building-images.md#k0s-the-start-gate)).
+k0s has no working kubelet-flag route. Its stage patches `Node.spec.providerID` from `/oem/beskar7/provider-id` right after the node registers, using the node's own kubelet kubeconfig, which workers have too. A k0s image also needs [`examples/kairos-k0s-start-gate.yaml`](https://github.com/beskar7/beskar7/blob/v0.17.0/examples/kairos-k0s-start-gate.yaml), or a k0s control plane does not form (see [Building a target image → k0s: the start gate](building-images.md#k0s-the-start-gate)).
 
 ## Print columns
 

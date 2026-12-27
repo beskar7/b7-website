@@ -40,7 +40,7 @@ The kustomize base also mounts a 100Mi `emptyDir` at `/tmp`, sets `priorityClass
 
 ## Performance tuning
 
-These are manager flags, with defaults from `cmd/manager/main.go`. The chart has values for `watchNamespaces`, `bmcProxy`, `callback.trustedProxies`, `cleaning.imageURL`, `cleaning.timeout`, `nodeProviderID.enabled` and `hostPools.enabled`, and none for the flags below. Add those to the Deployment's `args` ([Deployment best practices](deployment-best-practices.md#performance-tuning)), or in a kustomize overlay.
+These are manager flags, with defaults from `cmd/manager/main.go`. The chart has values for `watchNamespaces`, `bmcProxy`, `callback.trustedProxies`, `cleaning.imageURL`, `cleaning.timeout`, `nodeProviderID.enabled` and `hostPools.enabled`, and none for most of the flags below. `onboarding.maxConcurrent` renders `--max-concurrent-host-inspections`. Add those to the Deployment's `args` ([Deployment best practices](deployment-best-practices.md#performance-tuning)), or in a kustomize overlay.
 
 ```yaml
 args:
@@ -54,12 +54,16 @@ args:
 - --deployment-timeout=20m            # default 20m
 # Reconcile workers per controller.
 - --max-concurrent-reconciles=4       # default 1
+# From v0.17.0; an older manager exits on this unknown flag. Chart: onboarding.maxConcurrent.
+- --max-concurrent-host-inspections=5 # default 5: onboarding runs at once; 0 = no cap
 # Scope the informer cache. Empty (default) watches all namespaces.
 # --namespace=<ns> is the single-namespace form, exclusive with --watch-namespaces.
 - --watch-namespaces=tenant-a,tenant-b
 ```
 
-`--max-concurrent-reconciles` sets the worker count of the `Beskar7Machine`, `Beskar7Cluster`, `PhysicalHost` and Node providerID controllers. There is no `--reconciliation-interval` flag; the requeue intervals are fixed.
+From v0.17.0, `--max-concurrent-host-inspections` caps the onboarding runs in progress at once, so registering many hosts together does not boot them all into the inspector together (see [Onboarding cap](physicalhost.md#onboarding-cap)).
+
+`--max-concurrent-reconciles` sets the worker count of the `Beskar7Machine`, `Beskar7Cluster`, `PhysicalHost`, `PhysicalHostPool` (with `--enable-host-pools`) and Node providerID controllers. There is no `--reconciliation-interval` flag; the requeue intervals are fixed.
 
 One worker is enough for a small fleet. Raise it when unreachable BMCs, each burning a 30-second timeout, block reconciles for healthy hosts. It does not add BMC load: controller-runtime never reconciles one object concurrently, so each worker talks to a different BMC.
 

@@ -25,8 +25,8 @@ Other workflows:
 
 | Workflow | When | What it does |
 |---|---|---|
-| `release.yml` | Push of a `v*` tag | Builds and pushes the `manager`, `mock-redfish` and `mock-inspector` images, signs them with keyless cosign, scans them, attaches the SBOM, scan report, release manifests, cluster templates, `metadata.yaml` and `checksums.txt`, then creates the GitHub release |
-| `helm-publish.yml` | Push of a `v*` tag, or manually with a `version` input | Packages `charts/beskar7` and publishes it to the chart repository on GitHub Pages |
+| `release.yml` | Push of a `v*` tag | Runs the release gate (below), builds and pushes the `manager`, `mock-redfish` and `mock-inspector` images, signs them with keyless cosign, scans them, attaches the SBOM, scan report, release manifests, cluster templates, `metadata.yaml` and `checksums.txt`, signs `checksums.txt` (`checksums.txt.cosign.bundle`), then creates the GitHub release as a draft and publishes it once every artifact is attached |
+| `helm-publish.yml` | Push of a `v*` tag, or manually with a `version` input on a release tag | Packages `charts/beskar7` and publishes it to the chart repository on GitHub Pages. A manual run publishes only when it runs on a tag and the `version` input equals that tag |
 | `osv-scanner-scheduled.yml` | Mondays 12:12 UTC | Full dependency scan of the default branch. Fails when an advisory affects the tree |
 
 Dependabot (`.github/dependabot.yml`) proposes weekly patch and minor updates for Go modules, base images and actions. Majors, and minors of `k8s.io/*`, `cluster-api` and `controller-runtime`, stay a human decision.
@@ -55,7 +55,7 @@ Scan for vulnerabilities:
 ```bash
 go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
 osv-scanner scan source -r .
-osv-scanner scan image ghcr.io/beskar7/manager:v0.16.0
+osv-scanner scan image ghcr.io/beskar7/manager:v0.17.0
 ```
 
 ## Test suites
@@ -96,15 +96,17 @@ srv.SetFailureMode(redfishmock.FailureConfig{PowerFailures: true})
 
 ## Release
 
-1. Pick the version, `vX.Y.Z`. Before 1.0, bump the minor for operator-visible behavior changes and the patch for the rest. A new minor needs a `releaseSeries` entry in `metadata.yaml`.
+`hack/release-gate.sh` decides whether a tag may publish. It accepts only `vX.Y.Z` and `vX.Y.Z-rc.N` (or `-alpha.N`, `-beta.N`), and the commit must be on `main` or on the tag's own `release-X.Y` branch. It moves `latest`, the major tag and the minor tag only for the newest stable release in each, and a prerelease stays a draft until its artifacts are attached.
+
+1. Pick the version, `vX.Y.Z`, or `vX.Y.Z-rc.N` for a prerelease. Before 1.0, bump the minor for operator-visible behavior changes and the patch for the rest. A new minor needs a `releaseSeries` entry in `metadata.yaml`.
 2. Push the tag:
 
    ```bash
-   git tag v0.16.0
-   git push origin v0.16.0
+   git tag v0.17.0
+   git push origin v0.17.0
    ```
 
-3. `release.yml` and `helm-publish.yml` run on the tag.
+3. `release.yml` and `helm-publish.yml` run on the tag. If the gate refuses the tag, nothing is built: fix the cause and push a new tag.
 
 ## Troubleshooting CI
 

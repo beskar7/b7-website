@@ -1,6 +1,6 @@
 # Security
 
-What beskar7 v0.16.0 protects and how. The table gives each control in one line. The sections below it cover the four that need a decision from you.
+What beskar7 v0.17.0 protects and how. The table gives each control in one line. The sections below it cover the four that need a decision from you.
 
 Setup is in [Configuration](configuration.md), roles in [RBAC hardening](rbac-hardening.md), failures in [Troubleshooting](troubleshooting.md).
 
@@ -11,7 +11,7 @@ Setup is in [Configuration](configuration.md), roles in [RBAC hardening](rbac-ha
 - Tenants who must not read each other's BMC credentials or bootstrap data.
 - Users who can create `Beskar7Machine` objects and so choose a `targetImageDigestURL`.
 
-Out of scope: kernel exploits in the inspection image, BMC firmware bugs, and attacks on where you host your iPXE image.
+Out of scope: kernel exploits in the inspection image, BMC firmware bugs, attacks on where you host your iPXE image, and data left on a released host's disks, which `Metadata` cleaning does not remove ([SECURITY.md](https://github.com/beskar7/beskar7/blob/v0.17.0/SECURITY.md#known-limitations-by-design-not-vulnerabilities)).
 
 ## Controls
 
@@ -33,7 +33,7 @@ Out of scope: kernel exploits in the inspection image, BMC firmware bugs, and at
 
 ### Callback tokens
 
-The token is 32 random bytes, kept in the host's `<host>-bootstrap-token` Secret. The manager accepts it only while the host is claimed, the token was minted for the claiming `Beskar7Machine`, and its expiry has not passed. The lifetime is 60 minutes, plus any `--inspection-timeout` beyond the 10-minute default. It drops to 5 minutes once the host is `Ready` or its machine has failed, so the inspector can still retry `/provisioned` and `/provision-failed`. The two cleaning reports use a separate 30-minute token from the same Secret.
+The token is 32 random bytes, kept in the host's `<host>-bootstrap-token` Secret. The manager accepts it only while the host is claimed, the token was minted for the claiming `Beskar7Machine`, and its expiry has not passed. The lifetime is 60 minutes, plus any `--inspection-timeout` beyond the 10-minute default. It drops to 5 minutes once the host is `Ready` or its machine has failed, so the inspector can still retry `/provisioned` and `/provision-failed`. A cut token opens only those two routes: the inspection report, `/bootstrap` and `/network-data` refuse it, so a finished run can no longer read the bootstrap data. The two cleaning reports use a separate 30-minute token from the same Secret.
 
 `PhysicalHost.status.bootstrap` only mirrors the Secret. It is never checked, so patching a host cannot mint a credential.
 

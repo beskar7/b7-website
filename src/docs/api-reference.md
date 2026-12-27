@@ -76,7 +76,7 @@ All kinds with a controller publish native `[]metav1.Condition` in `status.condi
 
 | Kind | Conditions |
 |---|---|
-| `PhysicalHost` | `RedfishConnectionReady`, `HostAvailable`, `HostInspected`, `NetworkDataReady`, `HostCleaned`, `HardwareInventoried`. No `Ready` summary and no `Paused`. See [PhysicalHost: conditions](physicalhost.md#conditions). |
+| `PhysicalHost` | `RedfishConnectionReady`, `HostAvailable`, `HostInspected`, `NetworkDataReady`, `HostCleaned`, `HardwareInventoried`, and from v0.17.0 `InspectorBooted` and `InstalledOSBooted`. No `Ready` summary and no `Paused`. See [PhysicalHost: conditions](physicalhost.md#conditions). |
 | `Beskar7Machine` | `Ready` (summary of `InfrastructureReady`, `PhysicalHostAssociated`, `BootstrapDataReady`), `PoolClaimValid`, `NodeProviderIDReady`, `Paused`. See [Beskar7Machine](beskar7machine.md#conditions). |
 | `Beskar7Cluster` | `Ready` (tracks `ControlPlaneEndpointReady`), `ControlPlaneEndpointReady`, `Paused`. |
 | `PhysicalHostPool` | `ClaimsValid`: `True` with `PoolClaimValid`, `False` with `PoolGrantRevoked`. |
@@ -130,4 +130,4 @@ metadata:
 
 - [State management](state-management.md)
 - [Architecture](architecture.md)
-- [Examples](https://github.com/beskar7/beskar7/tree/v0.16.0/examples)
+- [Examples](https://github.com/beskar7/beskar7/tree/v0.17.0/examples)

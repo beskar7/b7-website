@@ -58,6 +58,7 @@ kubectl logs -n capb7-system deployment/capb7-controller-manager -f | grep "reje
 | `no bootstrap token issued for host ...` | The Secret has no `plaintext-token`. | As for a missing Secret. |
 | `bootstrap token for host ... has no valid expiry` | `token-expires-at` is missing or unparseable. | Don't edit the Secret. Re-claim the host, or delete the Secret while the host is `InUse`. |
 | `bootstrap token expired for host ...` | Past its lifetime (60 minutes by default). | Delete `<host>-bootstrap-token` so the controller mints a new one, then re-PXE the host. |
+| `the run of host ... is over` | The host is `Ready`, or its machine has failed terminally, and an inspector still asked for `/bootstrap` or `/network-data` or sent its inspection report. | Expected: a finished run cannot read the bootstrap data. Replace a failed machine by deleting its `Machine`. |
 | `host is not in a cleaning run` or `... holds no cleaning credentials` | A `/cleaned` or `/clean-failed` report arrived outside a cleaning run, or after its 30-minute token expired. | Check `status.state` is `Cleaning` and the `HostCleaned` condition. See [PhysicalHost](../physicalhost.md). |
 | `bootstrap token mismatch for host ...` | The token on the wire does not hash to the one in the Secret. | The iPXE command line is stale. Re-PXE the host. If it keeps happening, your iPXE template is truncating or escaping the token. |
 

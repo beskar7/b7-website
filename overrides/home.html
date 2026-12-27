@@ -61,12 +61,12 @@ r12-04   Ready        9m</pre>
         </li>
         <li>
           <h3>Install</h3>
-          <p>The OS image is written to disk while its SHA-256 is computed; the server is configured and rebooted only if it matches the pinned digest.</p>
+          <p>The OS image is written to disk while its SHA-256 is computed; the server is configured and booted only if it matches the pinned digest.</p>
           <span class="b7-status b7-tone-progress">Deploying</span>
         </li>
         <li>
           <h3>Join</h3>
-          <p>The server reboots into its OS and joins the cluster.</p>
+          <p>The server boots into its OS and joins the cluster.</p>
           <span class="b7-status b7-tone-ready">Ready</span>
         </li>
       </ol>
@@ -94,11 +94,11 @@ r12-04   Ready        9m</pre>
         </div>
         <div>
           <dt>First-class Cluster API support</dt>
-          <dd>Works with clusterctl, with templates for Kairos on k0s and k3s, ClusterClass and MachineDeployments.</dd>
+          <dd>Works with clusterctl, with templates for kubeadm on cloud images and for Kairos on k0s and k3s, ClusterClass and MachineDeployments.</dd>
         </div>
         <div>
           <dt>Hardware checks</dt>
-          <dd>Set the minimum CPUs, memory and disk. Servers that fall short are not used.</dd>
+          <dd>Set the minimum CPUs, memory and disk, and the PCI devices a server needs. Servers that fall short are not used.</dd>
         </div>
         <div>
           <dt>Shared across teams</dt>

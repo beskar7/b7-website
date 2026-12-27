@@ -32,7 +32,7 @@ The controller renders the real per-host boot script itself. You never write `be
     boot
     ```
 
-4. **The inspector runs as PID 1.** It probes the hardware and POSTs a report to `/api/v1/inspection`. Then it fetches the bootstrap data from `/api/v1/bootstrap`, streams the image to the target disk and checks its SHA-256, injects the cloud-config into `COS_OEM`, POSTs `/api/v1/provisioned` and reboots. The controller sets `spec.providerID` and `Ready` only after `/provisioned`. See [inspector contract §9](inspector-contract.md#9-inspector-required-behavior-client-contract).
+4. **The inspector runs as PID 1.** It probes the hardware and POSTs a report to `/api/v1/inspection`. Then it fetches the bootstrap data from `/api/v1/bootstrap`, streams the image to the target disk and checks its SHA-256, injects the cloud-config into `COS_OEM`, POSTs `/api/v1/provisioned`. An inspector at contract v5.2 (inspector v0.9.0) then sets the next boot to the installed OS and powers the host off, and the controller powers it on into that OS. An older inspector reboots the host itself. The controller sets `spec.providerID` and `Ready` only after that. See [inspector contract §9](inspector-contract.md#9-inspector-required-behavior-client-contract).
 
 Where the script's values come from:
 
@@ -43,7 +43,7 @@ Where the script's values come from:
 
 The nonce is single use. After the first fetch, the controller serves the same script again only to the same client address, and only for 2 minutes, so the host's own retry works. Any other fetch gets `404`. Every provisioning attempt gets a new nonce, so your boot service must read it fresh on each boot request. A static iPXE file cannot hold it.
 
-`/boot` returns an opaque `404` when the inspection image URL, target image URL or digest is missing or malformed, or when the script would exceed 4096 bytes.
+`/boot` returns an opaque `404` when the inspection image URL, target image URL or digest is missing or malformed, or when the kernel command line would exceed 2047 bytes, the most the inspector's kernel keeps. `/boot` first drops the `console=` parameters, and logs `kernel command line too long` if that is not enough. See [Keep the callback CA small](#keep-the-callback-ca-small).
 
 !!! warning
     A MAC address authenticates nothing. Anyone on the provisioning network who can reach your boot service and `:8082` while a host boots can fetch that host's `/boot` script first and take its token. Treat the provisioning network as trusted, and keep tenant workloads off it.
@@ -62,7 +62,7 @@ With separate management and provisioning networks, `--bootstrap-url-base` must 
 
 ### Management cluster off the provisioning network: a callback-only instance
 
-If the management cluster has no interface on the provisioning network, nothing it exposes is reachable during PXE boot. Run a second copy of the manager on a machine that is on that network, such as the boot server, with `--controllers=none`. It serves the callback endpoints and health probes and registers no reconciler and no webhook. The in-cluster manager does all the reconciling.
+If the management cluster has no interface on the provisioning network, nothing it exposes is reachable during PXE boot. Run a second copy of the manager on a machine that is on that network, such as the boot server, with `--controllers=none`. It serves the callback endpoints and health probes and registers no reconciler and no webhook. The in-cluster manager does all the reconciling. A deployment starts only after the in-cluster manager has checked the inspection report, so while that manager is down, `/bootstrap` answers `404` on the callback-only instance and the inspector waits.
 
 ```bash
 manager \
@@ -76,7 +76,7 @@ manager \
 
 The instance needs:
 
-- **Its own identity, with only the callback permissions.** Do not reuse the manager's ServiceAccount, which can change Secrets. `config/rbac/callback-only` is not in the default install. It ships a ServiceAccount `capb7-callback` in `capb7-system` and a namespaced Role that grants exactly what the handlers use. The instance `get`s Secrets live by name and never lists or watches them. From a checkout at the [release tag](https://github.com/beskar7/beskar7/tree/v0.16.0/config/rbac/callback-only), apply the ServiceAccount once and the Role in every namespace that `--watch-namespaces` lists:
+- **Its own identity, with only the callback permissions.** Do not reuse the manager's ServiceAccount, which can change Secrets. `config/rbac/callback-only` is not in the default install. It ships a ServiceAccount `capb7-callback` in `capb7-system` and a namespaced Role that grants exactly what the handlers use. The instance `get`s Secrets live by name and never lists or watches them. From a checkout at the [release tag](https://github.com/beskar7/beskar7/tree/v0.17.0/config/rbac/callback-only), apply the ServiceAccount once and the Role in every namespace that `--watch-namespaces` lists:
 
     ```bash
     kubectl apply -k config/rbac/callback-only
@@ -125,6 +125,31 @@ Two fixes:
 
 The inspector verifies the callback certificate against the CA passed in `beskar7.ca`, not the OS trust store. The boot server's certificate is separate.
 
+iPXE fetches both the boot service and the controller's `/boot` over HTTPS. It trusts only publicly trusted CAs unless it is built with `TRUST=` ([ipxe.org/crypto](https://ipxe.org/crypto)). With a private CA, build iPXE with the CAs of both certificates. With the Helm chart's default self-signed issuer, the controller's certificate is its own CA and changes when cert-manager renews it, so rebuild iPXE after each renewal, or use an issuer with a long-lived CA.
+
+### Keep the callback CA small
+
+`/boot` passes the callback CA to the inspector on the kernel command line, and the kernel keeps only 2047 bytes of it. When the line is longer, `/boot` leaves out the `console=` parameters of `spec.inspector.console`. If it still does not fit, `/boot` answers `404`, the host never starts the inspector, and the machine fails with `InspectionTimedOut`. The manager logs `kernel command line too long`.
+
+The other parameters take about 400 to 600 bytes, depending on your URLs, names and disk pin. Check what the CA takes:
+
+```bash
+kubectl get secret <callback-cert-secret> -n capb7-system -o jsonpath='{.data.ca\.crt}' | wc -c
+```
+
+| Callback CA (one certificate, short name) | Bytes |
+|---|---|
+| ECDSA P-256 | about 800 |
+| RSA 2048 | about 1500 |
+| RSA 4096 | about 2450, never fits |
+| Release manifests (clusterctl, kustomize), default certificate | about 1560, fits for Kairos images with short names and URLs, not for most cloud images |
+| Helm chart, default certificate from cert-manager | about 1490, fits for most cloud images too, but not with a long `by-id` disk pin |
+| Helm chart, `certManager.enabled: false` | about 1560, as with the release manifests |
+
+An install that was first made with `v0.16.1` or older may still have the old, larger default certificate. See [Upgrading](upgrading.md#v0161-v0170-contract-v52-first-boot-started-by-beskar7).
+
+The default certificate from cert-manager serves the webhook and the callbacks and is its own CA, so it carries all its names. Issue the callback certificate from a CA of your own instead, with a short name and an ECDSA P-256 key. If iPXE fetches `/boot` itself over HTTPS, an ECDSA certificate needs iPXE 2.0 or later. With an older iPXE, use an RSA 2048 CA.
+
 ## Worked example: dnsmasq and nginx
 
 One server runs DHCP, the HTTPS boot server and the boot service. Replace `192.168.1.x`, `boot-server.example.com` and `192.0.2.10:8082` with your own values. The certificate at `/etc/ssl/boot-server/` must cover `boot-server.example.com`.
@@ -147,7 +172,7 @@ dhcp-match=set:efi-x86_64,option:client-arch,7
 dhcp-userclass=set:ipxe,iPXE
 dhcp-boot=tag:efi-x86_64,tag:!ipxe,ipxe.efi
 # Stage 2: iPXE asks the boot service. This must be HTTPS.
-dhcp-boot=tag:ipxe,https://boot-server.example.com/ipxe/chain
+dhcp-boot=tag:ipxe,https://boot-server.example.com:8443/ipxe/chain
 log-dhcp
 EOF
 sudo mkdir -p /var/lib/tftpboot
@@ -179,11 +204,8 @@ server {
         send_timeout 600s;
     }
 
-    location /ipxe/chain {
-        proxy_pass http://127.0.0.1:8099;   # the boot service below
-        default_type text/plain;
-        add_header Cache-Control "no-cache, no-store";
-    }
+    # The boot service (examples/boot-service) listens on its own port, 8443 here,
+    # and serves the first-stage chainload over HTTPS itself.
 }
 EOF
 sudo ln -s /etc/nginx/sites-available/beskar7 /etc/nginx/sites-enabled/
@@ -204,68 +226,27 @@ server {
 
 ### Boot service
 
-For each request it takes the MAC, looks up the host, reads the nonce fresh from the Secret and returns a chain script. This is a minimal reference. It maps MACs by hand, so use Tinkerbell/Smee or a purpose-built service in production. It needs a kubeconfig that can read Secrets in the host namespaces, and listens on `127.0.0.1:8099`.
+For each request the boot service takes the MAC, looks up the host, reads the nonce fresh from the Secret and returns a chain script. No general-purpose boot server reads the nonce from beskar7's Secret, so this service is specific to beskar7.
 
-```python
-#!/usr/bin/env python3
-import base64, subprocess
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import urlparse, parse_qs
+[`examples/boot-service`](https://github.com/beskar7/beskar7/tree/v0.17.0/examples/boot-service) is a small, optional Go service that does these steps. You can run it as it is, adapt it, or write your own. It:
 
-# MAC -> (namespace, PhysicalHost name). Update when you enrol hosts.
-MAC_TO_HOST = {
-    "52:54:00:aa:bb:cc": ("default", "worker-01"),
-    "52:54:00:dd:ee:ff": ("default", "worker-02"),
-}
-API = "https://192.0.2.10:8082"   # the callback address, an IP literal
+- reads a file that maps MAC addresses to hosts, which you maintain;
+- reads each nonce fresh with `get` on the named Secrets only (its `rbac.yaml` lists them), and caches nothing;
+- serves HTTPS only, on `:8443` by default, and never logs a nonce or a token.
 
-def nonce(ns, host):
-    out = subprocess.run(
-        ["kubectl", "-n", ns, "get", "secret", f"{host}-bootstrap-token",
-         "-o", "jsonpath={.data.plaintext-boot-nonce}"],
-        capture_output=True, text=True, check=True).stdout
-    return base64.b64decode(out).decode()
+It takes these flags: `--hosts`, `--tls-cert`, `--tls-key`, `--listen`, `--self-url` (its own address as iPXE reaches it), `--controller-url` (the callback address, an IP literal) and `--kubeconfig`. Its README covers building, the RBAC, iPXE certificate trust and troubleshooting.
 
-CHAIN = "https://boot-server.example.com/ipxe/chain"
-
-def reply(h, body):
-    h.send_response(200)
-    h.send_header("Content-Type", "text/plain")
-    h.end_headers()
-    h.wfile.write(body.encode())
-
-class H(BaseHTTPRequestHandler):
-    def do_GET(self):
-        mac = parse_qs(urlparse(self.path).query).get("mac", [""])[0].lower()
-        if not mac:
-            # First request, straight from DHCP: send iPXE back with its MAC.
-            reply(self, f"#!ipxe\nchain {CHAIN}?mac=${{net0/mac}}\n")
-            return
-        if mac not in MAC_TO_HOST:
-            self.send_error(404, "unknown MAC")
-            return
-        ns, host = MAC_TO_HOST[mac]
-        try:
-            n = nonce(ns, host)
-        except Exception:
-            self.send_error(500, "no nonce")
-            return
-        reply(self,
-            "#!ipxe\n"
-            f"chain {API}/api/v1/boot/{ns}/{host}/{n}?mac=${{net0/mac}} || goto failed\n"
-            ":failed\nsleep 30\nreboot\n")
-
-HTTPServer(("127.0.0.1", 8099), H).serve_forever()
-```
+!!! warning
+    Kubernetes RBAC grants a whole Secret, so the boot service can read each listed host's bearer token as well as its nonce. Treat it, and the credentials it runs with, as holders of every listed host's provisioning credentials. The example has not been run against real hardware or a live network boot, and it has no high availability.
 
 iPXE expands `${net0/mac}` inside scripts but not in the DHCP filename, so the first request arrives without a MAC and the service sends iPXE straight back with it.
 
 ### Inspector files
 
-Each [beskar7-inspector release](https://github.com/beskar7/beskar7-inspector/releases) publishes `vmlinuz`, `initrd.img`, `sha256sums.txt` and a cosign bundle. Controller `v0.16.0` speaks contract `v5`. Use inspector `v0.8.0` or later. Any `v4.x` inspector still works for Kairos images, but not for [cloud images](beskar7machine.md#cloud-images-targetimagelayout-generic).
+Each [beskar7-inspector release](https://github.com/beskar7/beskar7-inspector/releases) publishes `vmlinuz`, `initrd.img`, `sha256sums.txt` and a cosign bundle. Controller `v0.17.0` speaks contract `v5.2`. Use inspector `v0.9.0`. An inspector at contract `v5` still works, but sends no PCI devices and lacks the power-off handoff (`v5.1` adds the PCI report, `v5.2` the handoff). Any `v4.x` inspector still works for Kairos images, but not for [cloud images](beskar7machine.md#cloud-images-targetimagelayout-generic).
 
 ```bash
-REL=https://github.com/beskar7/beskar7-inspector/releases/latest/download
+REL=https://github.com/beskar7/beskar7-inspector/releases/download/v0.9.0
 curl -fsSLO $REL/vmlinuz
 curl -fsSLO $REL/initrd.img
 curl -fsSLO $REL/sha256sums.txt
@@ -308,7 +289,7 @@ The manager listens on:
 
 The provisioning subnet must reach the manager on `:8082`. The chart's NetworkPolicy is off by default (`networkPolicy.enabled: false`). When on, it allows `:8082` from any source, because bare-metal IPs cannot be listed and the token and nonce are the access control.
 
-On the boot server, open 67 and 68/udp (DHCP), 443/tcp, and your image port. Open 69/udp only if you use TFTP. If the boot service reads Secrets directly, it also needs the Kubernetes API (6443/tcp).
+On the boot server, open 67 and 68/udp (DHCP), 443/tcp, the boot service port (8443/tcp for the reference service) and your image port. Open 69/udp only if you use TFTP. If the boot service reads Secrets directly, it also needs the Kubernetes API (6443/tcp).
 
 ## Test it
 
@@ -318,7 +299,7 @@ curl -fI https://boot-server.example.com/inspector/vmlinuz
 curl -fI https://boot-server.example.com/inspector/initrd.img
 
 # The boot service: expect a #!ipxe script with a chain line
-curl -sf "https://boot-server.example.com/ipxe/chain?mac=52:54:00:aa:bb:cc"
+curl -sf "https://boot-server.example.com:8443/ipxe/chain?mac=52:54:00:aa:bb:cc"
 
 # The controller. This consumes the nonce.
 NONCE=$(kubectl -n default get secret worker-01-bootstrap-token \
@@ -337,7 +318,7 @@ A full boot on a serial console goes: DHCP, first-stage script, chain to `/boot`
 1. A `Beskar7Machine` has claimed the host. The nonce is accepted only while `spec.consumerRef` names the machine that minted it.
 2. The nonce is the current one in `<hostName>-bootstrap-token`.
 3. The nonce has not expired or been consumed. A consumed nonce is re-served only to the same address within 2 minutes, so a later retry or a `curl` from your workstation gets `404`. Delete and recreate the `Beskar7Machine` for a fresh one.
-4. `inspectionImageURL`, `targetImageURL` and the digest are set and well formed, and the script stays under 4096 bytes (a large CA bundle can exceed it).
+4. `inspectionImageURL`, `targetImageURL` and the digest are set and well formed, and the kernel command line fits in 2047 bytes. The manager log says `kernel command line too long` otherwise. See [Keep the callback CA small](#keep-the-callback-ca-small).
 
 A `429` means the client address is rate-limited.
 

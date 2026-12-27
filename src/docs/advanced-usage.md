@@ -18,7 +18,7 @@ stringData:
     # your Kairos config here
 ```
 
-[`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/kairos-k3s-node.yaml) has a full, tested config. If the Secret does not exist, the machine sets `BootstrapDataReady=False` with reason `BootstrapDataUnavailable` and stops retrying.
+[`examples/kairos-k3s-node.yaml`](https://github.com/beskar7/beskar7/blob/v0.17.0/examples/kairos-k3s-node.yaml) has a full, tested config. If the Secret does not exist, the machine sets `BootstrapDataReady=False` with reason `BootstrapDataUnavailable` and stops retrying.
 
 The host fetches it from `--bootstrap-url-base`. The default is a cluster-internal `.svc` address that PXE-booting hosts cannot reach, so set it to one they can. The manager logs a warning at start-up if it is still internal.
 
@@ -38,6 +38,18 @@ spec:
     minCPUCores: 8       # summed across all CPUs
     minMemoryGB: 64      # summed across all DIMMs
     minDiskGB:   500     # summed across all disks
+```
+
+From v0.17.0, `pciDevices` asks for PCI devices by vendor, device or class. See [PCI device requirement](beskar7machine.md#pci-device-requirement). For example, a GPU worker with two NVIDIA 3D controllers:
+
+```yaml
+spec:
+  hardwareRequirements:
+    minMemoryGB: 256
+    pciDevices:
+      - vendorID: "10de"
+        classCode: "0302"
+        minCount: 2
 ```
 
 Memory capacities are parsed from `GB`, `GiB`, `MB`, `MiB`, `TB` and `TiB`. Fractions are truncated to whole GB.

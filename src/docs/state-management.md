@@ -7,15 +7,15 @@ The states a `PhysicalHost` moves through, what triggers each move, and how to r
 | State | Meaning |
 |---|---|
 | `""` (none) | A new host, until its first successful BMC contact. It then goes to `Available`, or to `Error` if the contact fails. With `spec.cleaning.mode: Metadata` an unclaimed host goes to `Cleaning` instead, also after `clusterctl move`. |
-| `Available` | BMC reachable, no `spec.consumerRef`. A `Beskar7Machine` can claim it. |
+| `Available` | BMC reachable, no `spec.consumerRef`. A `Beskar7Machine` can claim it, except a host with `spec.inspection.policy: OnRegistration` that has no onboarding report yet (`HardwareInventoried` not `True`). |
 | `InUse` | A `Beskar7Machine` has claimed the host. |
 | `Inspecting` | The inspector is booting or running on the host. |
-| `Deploying` | Inspection passed. The inspector is writing the OS image. |
+| `Deploying` | Inspection passed. The inspector is writing the OS image. With an inspector of contract `v5.2` or later the host stays here after its provisioned callback, with `InstalledOSBooted=False`, until the controller powers it on into the installed OS. |
 | `Ready` | The inspector's provisioned callback arrived. `providerID`, `status.ready` and `status.initialization.provisioned` are set on the machine. |
-| `Cleaning` | A released host with `spec.cleaning.mode: Metadata` is wiping its disks. Never claimable. See [PhysicalHost → Disk cleaning on release](physicalhost.md#disk-cleaning-on-release). |
+| `Cleaning` | A released host with `spec.cleaning.mode: Metadata` is wiping its disks. Never claimable. A pre-boot hook keeps it here before the boot (`HostCleaned=False`, `WaitingForBootHook`). See [PhysicalHost → Disk cleaning on release](physicalhost.md#disk-cleaning-on-release) and [Holding a boot](physicalhost.md#holding-a-boot). |
 | `Error` | See `status.errorMessage`. An unreachable BMC clears by itself. A failed provisioning run (inspection timeout, `/provision-failed`) does not: a claimed host keeps it until it is released. |
-| `Onboarding` | An unclaimed host is in an onboarding run, which reports its hardware before any claim. Never claimable. See [PhysicalHost → Onboarding](physicalhost.md#onboarding). |
-| `Unknown`, `Enrolling` | Defined in the API. The controller never sets them in v0.16.0. |
+| `Onboarding` | An unclaimed host is in an onboarding run, which reports its hardware before any claim. Never claimable. A pre-boot hook keeps it here before the boot (`HardwareInventoried=False`, `WaitingForBootHook`). See [PhysicalHost → Onboarding](physicalhost.md#onboarding) and [Holding a boot](physicalhost.md#holding-a-boot). |
+| `Unknown`, `Enrolling` | Defined in the API. The controller never sets them in v0.17.0. |
 
 ## State diagram
 
@@ -38,23 +38,23 @@ The diagram leaves out `Onboarding`, which an `Available` host enters and leaves
 | `Inspecting` | `Deploying` | The inspection report is stored and the machine accepts it (`inspection-request: inspect-complete`). |
 | `Inspecting` | `Error` | No report within `--inspection-timeout` (default 10m). The host records `Inspection timed out`. |
 | `Deploying` | `Ready` | The inspector posts `/provisioned`. A `/provision-failed` waiting on the same host wins. |
+| `Deploying` | unchanged, then `Ready` | `/provisioned` from an inspector whose report declares contract `v5.2` or later, which powers the host off instead of rebooting. The host sets `InstalledOSBooted=False` (`WaitingForPowerOff`) and cuts the bearer token to 5 minutes. Once the BMC answers, it waits for the host to be off and forces it off 5 minutes after the report. It then waits while the host carries a pre-boot hook (`WaitingForBootHook`), clears the boot override (if the BMC refuses, it emits a `BootOverrideNotCleared` warning event and goes on), powers the host on (`BootingInstalledOS`), and on the next pass moves it to `Ready` with `InstalledOSBooted=True`. A later `/provision-failed` or a repeated `/provisioned` changes nothing, and a BMC fault leaves the host `Deploying`. |
 | `Deploying` | `Error` | The inspector posts `/provision-failed`. The sanitized reason goes into `status.errorMessage`. |
-| `Inspecting` | then `Deploying` and `Ready` or `Error` | A `/provisioned` or `/provision-failed` that arrives early is kept and applied once the host is `Deploying`. It is dropped if the host goes anywhere else (hardware rejected, host released). |
-| `Deploying` | unchanged | `--deployment-timeout` (default 20m) passes. Only the machine fails (`DeploymentTimedOut`). The host is not touched. |
+| `Inspecting` | then `Deploying` and `Ready` or `Error` | A `/provisioned` or `/provision-failed` that arrives early is kept and applied once the host is `Deploying`. `/bootstrap` answers only a `Deploying` host, so a `/provisioned` this early takes a manager or callback-only instance from before that check. An inspector that found no target disk reports `/provision-failed` this early. It is dropped if the host goes anywhere else (hardware rejected, host released). |
+| `Deploying` | unchanged | `--deployment-timeout` (default 20m) passes. Only the machine fails (`DeploymentTimedOut`). The host is not touched. The timeout stops once the host has `InstalledOSBooted`. |
 | any, unclaimed or `InUse` | `Error` | Missing or unauthorised credentials, TLS-config conflict, failed Redfish call, or unreachable BMC. |
 | `Inspecting`, `Deploying`, `Ready` (claimed) | unchanged | The same BMC faults. `RedfishConnectionReady=False` reports them. Provisioning goes on. |
 | `Error` (BMC cause) | `Available`, or `InUse` if claimed | The cause clears: BMC reachable, Secret fixed, TLS config fixed. |
 | `Error` (failed run) | unchanged | Any BMC failure or recovery. Only `RedfishConnectionReady` changes. |
 | any claimed state | `Available` | The `Beskar7Machine` is deleted and `consumerRef` is cleared. |
-| any claimed state | `Cleaning` | The same release, with `spec.cleaning.mode: Metadata`. |
+| any claimed state | `Cleaning` | The same release, with `spec.cleaning.mode: Metadata`. Every entry into `Cleaning` drops `status.inspectionReport` and `status.inspection.runID`, so a host with `policy: OnRegistration` is onboarded again once it is `Available`. |
 | `Cleaning` | `Available` | The inspector's `/cleaned` report. |
-| `Cleaning` | `Error` (held) | `/clean-failed`, or no report within `--cleaning-timeout`. The host never becomes `Available` by itself. |
+| `Cleaning` | `Error` (held) | `/clean-failed`, or no report within `--cleaning-timeout`, or a BMC that kept refusing the boot for `--cleaning-timeout` since the run started or since its first refused boot after an outage (`InspectorBooted=False`, `BootTimedOut`). The host never becomes `Available` by itself. |
 | `Error` (held after cleaning) | `Cleaning` | A new, non-empty `spec.cleaning.request`. |
 | `Cleaning`, `Error` (held) | `Available` | `spec.cleaning.mode: Disabled` (`HostCleaned=False`, reason `CleaningSkipped`). |
-
-| `Available` | `Onboarding` | A new, non-empty `spec.inspection.request` on an unclaimed host whose BMC answers. |
-| `Onboarding` | `Available` | The report is applied and the host is forced off. Also without a report: `--onboarding-timeout`, a BMC that refuses the boot, or `spec.inspection` removed. |
-| `Onboarding` | unchanged | Any BMC fault. The host leaves only once the BMC has forced it off. |
+| `Available` | `Onboarding` | A new, non-empty `spec.inspection.request` on an unclaimed host whose BMC answers, or `spec.inspection.policy: OnRegistration` with an empty `status.inspection.runID`. Only while fewer runs than `--max-concurrent-host-inspections` are in progress and only while the host has no pre-boot hook. Otherwise the host stays `Available`, the request is not used up, and it is looked at again every 30 seconds. |
+| `Onboarding` | `Available` | The report is applied and the host is forced off. Also without a report: `--onboarding-timeout` (also while the BMC keeps refusing the boot with a passing fault, `InspectorBooted=False`, `BootTimedOut`), a BMC that refuses the boot or the power-on with any other error, or `spec.inspection` removed. |
+| `Onboarding` | unchanged | Any BMC fault, including a passing fault on the run's PXE boot or power-on, which is retried every 15 seconds. The host leaves only once the BMC has forced it off. |
 | `Onboarding` | `InUse` | Someone set `spec.consumerRef` by hand. The run ends with no power action. |
 
 ## Atomic claim
@@ -75,7 +75,7 @@ The `Beskar7Machine` controller and the callback handlers never write host statu
 |---|---|---|
 | `inspection-request` | `Beskar7Machine` controller | Values `inspect`, `inspect-complete`, `timeout`. Drives `status.state` and `status.inspectionPhase`. |
 | `inspection-result-ref` | Inspection handler | Names the ConfigMap with the report. The controller stores it as `inspectionReport` and deletes the ConfigMap. |
-| `provisioned-request` | `/provisioned` handler | Moves the host to `Ready`. Cleared one pass later. |
+| `provisioned-request` | `/provisioned` handler | Moves the host to `Ready`. Cleared one pass later. From an inspector of contract `v5.2` or later it keeps the host `Deploying` with `InstalledOSBooted=False` until the first boot, and stays until then. |
 | `provision-failed-request` | `/provision-failed` handler | Moves the host to `Error` with the inspector's reason. |
 
 The old `bootstrap-token`, `boot-nonce` and `bootstrap-url` annotations are removed on sight and never read. The callback credentials live only in the `<host>-bootstrap-token` Secret. The controller computes `status.bootstrap.url` from `--bootstrap-url-base`.
@@ -132,7 +132,7 @@ The inspector is writing the image, or has failed without reporting.
 kubectl get physicalhost <name> -o jsonpath='{.status.deployingTimestamp}'
 ```
 
-After `--deployment-timeout` the machine fails with `DeploymentTimedOut`. Common causes:
+After `--deployment-timeout` the machine fails with `DeploymentTimedOut`. The timeout stops once the host has `InstalledOSBooted`. Common causes:
 
 - The image download is slow or stalled. Check the route from the host to `spec.targetImageURL`.
 - The inspector's TLS check of the callback endpoint failed. Check that `beskar7.api` is reachable from the host and that the CA and server certificates are distinct (section 8 of the [Inspector contract](inspector-contract.md)).
@@ -140,9 +140,20 @@ After `--deployment-timeout` the machine fails with `DeploymentTimedOut`. Common
 
 Delete and recreate the `Beskar7Machine`. A fresh run starts with a new nonce and token.
 
+A host with `InstalledOSBooted=False` has already deployed and waits for its first boot, with no timeout. The reason says what it waits for:
+
+| Reason | What it waits for |
+|---|---|
+| `WaitingForPowerOff` | The inspector has not powered the host off. It is forced off 5 minutes after the report, once the BMC answers. |
+| `WaitingForBootHook` | Remove the pre-boot hooks the message names. |
+| `ClearingBootOverride` | The host is off, but clearing the boot override failed without the BMC refusing it, for example because it did not answer or rejected the credentials. It is retried. |
+| `BootingInstalledOS` | The power-on was sent. The next pass that reaches the BMC moves the host to `Ready`. |
+
+Check `RedfishConnectionReady` if it does not move on.
+
 ### Stuck in `Onboarding`
 
-A run ends within `--onboarding-timeout` (default 10m) of its boot, but only once the BMC answers. Check `RedfishConnectionReady`, then:
+A run ends within `--onboarding-timeout` (default 10m) of its boot, or, if the boot never goes through, of the `lastTransitionTime` of `InspectorBooted=False` (`BootPending`). It ends only once the BMC answers. A BMC outage removes that condition, so the first boot the BMC refuses once it is back starts the timeout again. Check `RedfishConnectionReady`, then:
 
 ```bash
 kubectl get physicalhost <name> -o jsonpath='{.status.inspection}'
@@ -190,6 +201,8 @@ kubectl patch physicalhost <name> --type=merge -p '{"metadata":{"finalizers":[]}
 - `RedfishConnectionReady`: BMC connectivity. `True` with `RedfishConnected`. `False (BMCUnreachable)` is the one `False` that clears by itself.
 - `HostAvailable`: `True` when no consumer holds the host, `False (HostClaimed)` while `spec.consumerRef` is set.
 - `HardwareInventoried`: an onboarding run produced a report. Present only with `spec.inspection`.
+- `InstalledOSBooted`: beskar7 powered the host on into its installed OS. Present only with an inspector of contract `v5.2` or later.
+- `InspectorBooted`: the BMC accepted the boot of an onboarding or cleaning run.
 - `HostInspected`: the inspection report is stored. `False (HostReleased)` after a release.
 
 All reasons are in [PhysicalHost → Conditions](physicalhost.md#conditions). Events:

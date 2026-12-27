@@ -104,4 +104,4 @@ Nothing stops you from editing `template.spec` in place. Existing machines keep 
 
 - [Beskar7Machine](beskar7machine.md)
 - [API Reference: Beskar7Machine](api-reference.md#beskar7machine)
-- [Examples](https://github.com/beskar7/beskar7/tree/v0.16.0/examples)
+- [Examples](https://github.com/beskar7/beskar7/tree/v0.17.0/examples)
