@@ -116,6 +116,7 @@ Check these before you upgrade:
     - If a callback-only instance uses a copy of the default certificate, copy the new files over.
 
     Certificates from your own CA and the chart's `certManager.enabled: false` don't change.
+
 - **Manager downtime.** A new deployment now waits while the in-cluster manager is down, even if a callback-only instance still answers. The inspector waits for a limited time (30 minutes by default). After that it gives up, and the machine later fails with `DeploymentTimedOut`.
 - **Onboarding cap.** At most 5 onboarding runs are in progress at once, `spec.inspection.request` runs included. Set the chart value `onboarding.maxConcurrent: 0` (flag `--max-concurrent-host-inspections=0`) to keep the old behaviour.
 - **`insecureSkipVerify: true` together with `caBundleSecretRef`.** Remove one of the two from the `PhysicalHost`. If the credentials Secret doesn't carry `bmc-insecure-transport: "true"`, a machine that claimed such a host used to wait for that annotation (`WaitingForBMC`). If its inspection hasn't started, it now fails with `PhysicalHostError`.
@@ -217,6 +218,7 @@ What to do:
    ```
 
    If your values set `controllerManager.image.repository`, change it to `ghcr.io/beskar7/manager` (or your mirror) first. `--reset-then-reuse-values` keeps your value, and the old path has no `v0.13.0` image.
+
 2. **Release manifest or kustomize.** Apply the new manifest. An overlay whose `images:` entry sets `newName: ghcr.io/projectbeskar/beskar7/beskar7` needs the new name.
 3. **Callback-only instances** from your own manifests: set the image to `ghcr.io/beskar7/manager:v0.13.0`.
 4. **Mirrors and admission policies** that copy or allow `ghcr.io/projectbeskar/…`: add `ghcr.io/beskar7/manager`, and `ghcr.io/beskar7/beskar7-inspector` if you mirror the inspector. Accept the new signing identity. The regexp in [Verify release artifacts](installation.md#verify-release-artifacts) accepts both orgs, but a policy pinned to the old identity rejects `v0.13.0`.
@@ -228,6 +230,7 @@ What to do:
        type: InfrastructureProvider
        url: https://github.com/beskar7/beskar7/releases/latest/infrastructure-components.yaml
    ```
+
 6. **Go code** that imports this module: change the import paths, then run `go get github.com/beskar7/beskar7@v0.13.0` and `go mod tidy`.
 
 The inspector's boot files come from your boot server, so `inspectionImageURL` and `--cleaning-image-url` do not change. Inspector `v0.5.1` behaves like `v0.5.0`, and `v0.5.0` keeps working.
@@ -249,6 +252,7 @@ From `v0.10.2` or earlier, also do [`v0.10.2` → `v0.11.0`](#v0102-v0110-networ
     - Serve inspector `v0.5.0`'s `vmlinuz` and `initrd.img`, and point `--cleaning-image-url` (Helm `cleaning.imageURL`) at their base URL. Without the URL, a `Metadata` host stays `Cleaning` with `HostCleaned=False` (`CleaningNotConfigured`). With an older inspector the run times out after `--cleaning-timeout` (default `20m`, Helm `cleaning.timeout`) and the host is held in `Error`.
 
    Setting `Metadata` on an `Available` host does not wipe it. The wipe runs at its next release. A host created with `Metadata`, or arriving through `clusterctl move`, is wiped once before it is first `Available`. The wipe is not a secure erase. See [Disk cleaning on release](physicalhost.md#disk-cleaning-on-release).
+
 4. **Node providerID** needs `--enable-node-provider-id` (Helm `nodeProviderID.enabled`), and then only works for a `Beskar7Cluster` with `spec.setNodeProviderID: true`. Read [Setting `Node.spec.providerID`](security/index.md#setting-nodespecproviderid-on-workload-clusters) first. The per-distro image stages and `/oem/beskar7/provider-id` stay the default.
 
 What you will see: a fourth controller, `beskar7machine-nodeproviderid`, in metrics and logs even with the flag off. Some `Ready`-path log lines moved to `V(1)`.
@@ -275,6 +279,7 @@ The instance now reads Secrets by name instead of caching them, so its Role need
    ```bash
    kubectl apply -n <namespace> -k config/rbac/callback-only/watched-namespace
    ```
+
 3. Check the grants (you need permission to impersonate). Expect yes, no, no:
 
    ```bash
@@ -485,12 +490,14 @@ No CRD-schema change and no contract change (still `v4.2`). Three things need yo
    ```
 
    A Secret you miss is not fatal. Its hosts report `RedfishConnectionReady=False` (`CredentialsNotAuthorized`) and keep their state. Annotating recovers them. See [troubleshooting issue 17](troubleshooting.md#physicalhost-reports-credentialsnotauthorized).
+
 2. **Set the control-plane endpoint explicitly**, if you relied on discovery. `Beskar7Cluster` no longer derives it from a control-plane Machine's address. It comes from `Cluster.spec.controlPlaneEndpoint`, otherwise `Beskar7Cluster.spec.controlPlaneEndpoint`, and both need a host and a port. Without either, `ControlPlaneEndpointReady=False`. Running Machines are not affected. For a `ClusterClass`, template it through a variable or set it on the topology Cluster, as [`examples/clusterclass.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/clusterclass.yaml) does.
 
    ```bash
    kubectl get beskar7clusters -A -o custom-columns='NS:.metadata.namespace,NAME:.metadata.name,HOST:.spec.controlPlaneEndpoint.host,PORT:.spec.controlPlaneEndpoint.port'
    kubectl get clusters -A -o custom-columns='NS:.metadata.namespace,NAME:.metadata.name,HOST:.spec.controlPlaneEndpoint.host,PORT:.spec.controlPlaneEndpoint.port'
    ```
+
 3. **Upgrade with no host `Inspecting` or `Deploying`.** Callback credentials now live only in the per-host `<host>-bootstrap-token` Secret. A run in flight gets `401` until the new leader reconciles its machine, then fails with `InspectionTimedOut` or `DeploymentTimedOut`. Tokens minted earlier stop working on `Ready` hosts, which is harmless. The `bootstrap-token` and `boot-nonce` annotations are removed from every `PhysicalHost`. `status.bootstrap` only mirrors the Secret, so a tool that wrote those annotations must use the Secret.
 
    ```bash
@@ -552,6 +559,7 @@ What changes:
        (.status.conditions[]? | select(.type=="InfrastructureReady") | .message)]
     | @tsv'
   ```
+
 - **`MachineHealthCheck` needs the v1beta2 schema and longer timeouts.** CAPI v1.11+ does not read `failureReason`. It sees a failed machine only through the mirrored `InfrastructureReady` condition and, while there is no Node, `nodeStartupTimeoutSeconds`. A machine still provisioning looks the same as a failed one, so both timeouts must outlast a whole provisioning run:
 
   ```yaml
@@ -565,6 +573,7 @@ What changes:
   ```
 
   CAPI v1.11+ also renamed the `MachineHealthCheck` fields (`spec.nodeStartupTimeout` → `spec.checks.nodeStartupTimeoutSeconds`, `spec.maxUnhealthy`/`unhealthyRange` → `spec.remediation.triggerIf.unhealthyLessThanOrEqualTo`/`unhealthyInRange`, `spec.unhealthyConditions` → `spec.checks.unhealthyNodeConditions`). Convert a hand-written one using [`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/machinehealthcheck.yaml). The derivation is in [Remediating with a `MachineHealthCheck`](beskar7machine.md#remediating-with-a-machinehealthcheck).
+
 - **`Cluster.spec.paused` is now honoured**, as is the `cluster.x-k8s.io/paused` annotation on the `Beskar7Machine` or `Beskar7Cluster`. You no longer annotate beskar7 objects by hand before `clusterctl move`. The annotation on the `Cluster` object itself is no longer checked. If you paused that way, switch:
 
   ```bash
@@ -574,6 +583,7 @@ What changes:
   ```
 
   `PhysicalHost` pauses on its own annotation only, as before.
+
 - **Go API:** `Beskar7Machine.spec.providerID` is `string`, not `*string`. The YAML is unchanged.
 
 A machine already `Failed` stays `Failed` ([Terminal failures](beskar7machine.md#terminal-failures)).
@@ -689,6 +699,7 @@ Contract `v4.2` is frozen. Upgrade the inspector to a `contract-v4.2` build. A `
      | jq -r '.items[] | select(.spec.redfishConnection.caBundleSecretRef | type == "object")
               | "\(.metadata.namespace)/\(.metadata.name) -> \(.spec.redfishConnection.caBundleSecretRef.name)"'
    ```
+
 2. **`Beskar7Machine.spec.configurationURL` was removed.** It was never consumed. Remove it from manifests and templates: `grep -rn "configurationURL" your-manifests/`.
 3. **Numeric fields are `int32`** (`minCPUCores`, `minMemoryGB`, `minDiskGB`, `cores`, `threads`, `sizeGB`). Only matters if you generate manifests programmatically.
 

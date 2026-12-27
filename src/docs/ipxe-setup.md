@@ -84,6 +84,7 @@ The instance needs:
     ```
 
     `--watch-namespaces` is required with this RBAC. Without it the cache lists cluster-wide, the Role does not allow that, and the instance never becomes ready. `--namespace=<ns>` is the single-namespace form and excludes `--watch-namespaces`. Even so, the identity can read any Secret in those namespaces whose name it knows, and patch any `PhysicalHost`. Guard its kubeconfig like a cluster credential. An instance older than live Secret reads needs `list` and `watch` on Secrets: upgrade it before you apply this Role ([Upgrading](upgrading.md#2-a-callback-only-instance-reads-secrets-live-upgrade-it-before-its-role)).
+
 - **A kubeconfig for that ServiceAccount.** Tokens from `kubectl create token` expire. Write the token to a file, set `users[].user.tokenFile` to it, and refresh the file before expiry. client-go re-reads it, so no restart is needed.
 
     ```bash

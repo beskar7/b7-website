@@ -121,6 +121,7 @@ Before you move a namespace:
     ```
 
     A moved Secret keeps its annotations. If you create one by hand on the target, copy the `beskar7.infrastructure.cluster.x-k8s.io/bmc-addresses` annotation (and `bmc-insecure-transport`, if the source has it). Without them the moved hosts report `RedfishConnectionReady = False (CredentialsNotAuthorized)`. They stay `Ready` and their machines stay `Provisioned`. See [PhysicalHost → Binding the credentials to their BMC](physicalhost.md#binding-the-credentials-to-their-bmc).
+
 3. **Re-apply the CRDs on an existing install.** `helm upgrade` never touches CRDs, so older ones lack the labels. See [Upgrading](upgrading.md).
 
 What happens during the move:
