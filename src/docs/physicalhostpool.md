@@ -2,7 +2,7 @@
 
 A `PhysicalHostPool` lets a `Beskar7Machine` claim a `PhysicalHost` in another namespace. Hosts and their BMC Secrets stay in an admin namespace, and clusters elsewhere only name the pool. Without a pool, a machine claims hosts in its own namespace. Cluster-scoped, short name `php`.
 
-Field types are in the [generated reference](reference/crd-reference.md#physicalhostpool). A full example is [`examples/physicalhost-pool.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/physicalhost-pool.yaml).
+Field types are in the [generated reference](reference/crd-reference.md#physicalhostpool). A full example is [`examples/physicalhost-pool.yaml`](https://github.com/beskar7/beskar7/blob/v0.17.0/examples/physicalhost-pool.yaml).
 
 ```yaml
 apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
@@ -39,7 +39,7 @@ Pools are off by default. Start the manager with `--enable-host-pools`. Pools an
 
 | Install | How |
 |---|---|
-| kustomize | Add the component [`config/host-pools`](https://github.com/beskar7/beskar7/tree/v0.16.0/config/host-pools) to your overlay. |
+| kustomize | Add the component [`config/host-pools`](https://github.com/beskar7/beskar7/tree/v0.17.0/config/host-pools) to your overlay. |
 | Helm | `hostPools.enabled: true` |
 
 ```yaml
@@ -59,7 +59,7 @@ The manager sees only the namespaces it watches. For a pool it must watch both s
 - every namespace in `hostNamespaces`
 - every namespace whose machines claim through the pool
 
-List them all in `--watch-namespaces` (Helm: `watchNamespaces`) and give each a watch Role. The chart does this. With kustomize, copy `watch-role.template.yaml` per namespace ([README](https://github.com/beskar7/beskar7/blob/v0.16.0/config/rbac/namespace-scoped/README.md)). If a host namespace is not watched, claims fail with `PhysicalHostAssociationFailed` naming it, and the pool's status is not updated.
+List them all in `--watch-namespaces` (Helm: `watchNamespaces`) and give each a watch Role. The chart does this. With kustomize, copy `watch-role.template.yaml` per namespace ([README](https://github.com/beskar7/beskar7/blob/v0.17.0/config/rbac/namespace-scoped/README.md)). If a host namespace is not watched, claims fail with `PhysicalHostAssociationFailed` naming it, and the pool's status is not updated.
 
 ## What a pool does not protect
 

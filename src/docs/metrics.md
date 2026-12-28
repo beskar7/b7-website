@@ -1,6 +1,13 @@
 # Monitoring and Metrics
 
-The manager registers the metrics below (`internal/metrics/metrics.go`) in the controller-runtime registry, next to the usual `controller_runtime_*`, `workqueue_*` and Go runtime metrics.
+The manager registers the metrics below (`internal/metrics/metrics.go`) in the controller-runtime registry, next to the usual `controller_runtime_*`, `workqueue_*` and Go runtime metrics. The state gauges are computed at each scrape by `internal/metrics/state_collector.go`. The callback server (`:8082`) and onboarding runs have no metrics of their own. Use the controller log and the `PhysicalHost` conditions and events for them.
+
+## How the state gauges are computed
+
+`physicalhost_states_total`, `physicalhost_availability`, `beskar7machine_states_total`, `beskar7cluster_states_total` and `beskar7cluster_failure_domains_total` (all with the `beskar7_controller_` prefix) are computed from the manager's cache at each scrape:
+
+- Only the leader exports them. A standby replica and a callback-only manager (`--controllers=none`) have no such series, so a sum over all pods counts each object once.
+- A namespace has series while it holds at least one object of the kind. Every state is then exported, at 0 when no object is in it. When the last object is deleted, the series end instead of staying at 0. Use `absent()` to alert on that.
 
 ## Metrics
 
@@ -8,19 +15,19 @@ All metrics also carry a `namespace` label unless the table says otherwise.
 
 | Name | Type | Labels | Meaning |
 |---|---|---|---|
-| `beskar7_controller_reconciliation_total` | counter | `controller`, `outcome` | Reconciles. Only `Beskar7Cluster` records it, so `controller` is always `beskar7cluster`. `outcome`: `success`, `error`, `requeue`, `not_found`. For the other controllers use `controller_runtime_reconcile_total`. |
+| `beskar7_controller_reconciliation_total` | counter | `controller`, `outcome` | Reconciles. Only `Beskar7Cluster` records it, so `controller` is always `beskar7cluster`. `outcome`: `success`, `error`, `not_found`. For the other controllers use `controller_runtime_reconcile_total`. |
 | `beskar7_controller_reconciliation_duration_seconds` | histogram | `controller`, `outcome` | Reconcile time, `Beskar7Cluster` only. Default buckets. |
-| `beskar7_controller_errors_total` | counter | `controller`, `error_type` | Errors by controller (`physicalhost`, `beskar7machine`, `beskar7cluster`). `error_type`: `transient`, `permanent`, `validation`, `connection`, `timeout`, `unknown`. Not every type is recorded. |
+| `beskar7_controller_errors_total` | counter | `controller`, `error_type` | Errors by controller (`physicalhost`, `beskar7machine`, `beskar7cluster`). `error_type`: `transient`, `validation`, `connection`, `unknown`. The `PhysicalHost` controller records `validation`, `connection` and `transient`, the `Beskar7Machine` controller `transient` and the `Beskar7Cluster` controller `unknown`. |
 | `beskar7_controller_physicalhost_states_total` | gauge | `state` | Hosts per `status.state`: `Available`, `InUse`, `Inspecting`, `Deploying`, `Ready`, `Cleaning`, `Onboarding`, `Error`, and `""` for a host with no state yet. `Enrolling` and `Unknown` exist in the API but are always 0. |
-| `beskar7_controller_physicalhost_availability` | gauge | | Hosts in `Available` divided by all hosts in the namespace. 0 when there are none. |
+| `beskar7_controller_physicalhost_availability` | gauge | | Hosts in `Available` divided by all hosts in the namespace. A namespace without hosts has no series. |
 | `beskar7_controller_physicalhost_power_operations_total` | counter | `operation`, `outcome` | Power calls. `operation`: `power_on`, `power_off` (`power_reset` is defined but never recorded). `outcome`: `success`, `failed`. |
 | `beskar7_controller_physicalhost_redfish_connections_total` | counter | `outcome`, `error_type` | Redfish connection attempts by the `PhysicalHost` controller. `outcome`: `success`, `failed`. `error_type` is empty on success and `connection` on failure. |
 | `beskar7_controller_physicalhost_cleaning_total` | counter | `outcome` | Finished cleaning runs (`spec.cleaning.mode: Metadata`). `outcome`: `cleaned`, `failed`, `timed_out`, `skipped`. |
 | `beskar7_controller_physicalhost_cleaning_duration_seconds` | histogram | `outcome` | Cleaning boot to outcome. Buckets 30 s to 30 min. 0 for a run skipped before it booted. |
 | `beskar7_controller_beskar7machine_states_total` | gauge | `phase` | Machines per `status.phase`: `Pending`, `Inspecting`, `Provisioning`, `Provisioned`, `Failed`, and `""` for none yet. |
-| `beskar7_controller_beskar7machine_provisioning_duration_seconds` | histogram | `outcome` | Machine creation to first `Ready` (`success`) or to terminal failure (`failed`), once per transition. Buckets 30 s to 1 h. |
+| `beskar7_controller_beskar7machine_provisioning_duration_seconds` | histogram | `outcome` | Machine creation to first `Ready` (`success`), or to a terminal failure before it was ever `Ready` (`failed`). A machine that was provisioned before is not counted again, for example after `clusterctl move` or when it fails later. For late failures use the `Failed` phase of `beskar7_controller_beskar7machine_states_total`. Buckets 30 s to 1 h. |
 | `beskar7_controller_beskar7cluster_states_total` | gauge | `ready` | Clusters by readiness (`true`, `false`). |
-| `beskar7_controller_beskar7cluster_failure_domains_total` | gauge | `cluster` | Failure domains discovered per cluster. |
+| `beskar7_controller_beskar7cluster_failure_domains_total` | gauge | `cluster` | Failure domains in the cluster's `status.failureDomains`, 0 when it has none. The series ends when the cluster is deleted. |
 | `beskar7_controller_beskar7cluster_failure_domain_discovery_total` | counter | `outcome` | Discovery runs. `outcome`: `success`, `failed`. |
 | `beskar7_host_claim_attempts_total` | counter | `outcome`, `conflict_reason` | Claim attempts. `outcome`: `success`, `conflict` (lost an optimistic-lock race, `conflict_reason="optimistic_lock"`), `no_hosts`, `error`. `conflict_reason` is `none` otherwise. |
 | `beskar7_host_claim_duration_seconds` | histogram | `outcome` | Claim search to claim patch. Same `outcome` values. Default buckets. |

@@ -1,6 +1,6 @@
 # Documentation
 
-These docs cover beskar7 `v0.16.0`.
+These docs cover beskar7 `v0.17.0`.
 
 ## New to beskar7
 
@@ -9,7 +9,7 @@ These docs cover beskar7 `v0.16.0`.
 3. [iPXE setup](ipxe-setup.md): the network your servers boot from.
 4. [Quick start](quick-start.md): provision your first host.
 
-Check [Hardware compatibility](hardware-compatibility.md) before you pick servers. Example manifests are in [`examples/`](https://github.com/beskar7/beskar7/tree/v0.16.0/examples).
+Check [Hardware compatibility](hardware-compatibility.md) before you pick servers. Example manifests are in [`examples/`](https://github.com/beskar7/beskar7/tree/v0.17.0/examples).
 
 ## Find it by task
 

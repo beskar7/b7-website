@@ -140,7 +140,7 @@ def overview() -> None:
 
 
 def boot_sequence() -> None:
-    """One provisioning run, from claim to Ready."""
+    """One provisioning run, from claim to Ready (inspector v0.9.0, contract v5.2)."""
     lanes = {"c": 180, "b": 318, "s": 456, "h": 640}
     heads = {
         "c": ("Controller", "manager"),
@@ -161,8 +161,10 @@ def boot_sequence() -> None:
         ("msg", "h", "c", "GET /api/v1/bootstrap → user-data", False, None),
         ("msg", "h", "s", "GET image, verify sha256", False, None),
         ("note", "h", "write disk, inject data", None),
-        ("msg", "h", "c", "POST /api/v1/provisioned", False, ("ready", "Ready")),
-        ("note", "h", "reboot into the OS", None),
+        ("msg", "h", "c", "POST /api/v1/provisioned", False, None),
+        ("note", "h", "set BootNext, power off", None),
+        ("msg", "c", "b", "clear override, power on", False, ("ready", "Ready")),
+        ("note", "h", "boot the installed OS", None),
     ]
     top, row = 92, 40
     h = top + len(steps) * row + 16
@@ -171,7 +173,8 @@ def boot_sequence() -> None:
         h,
         "One provisioning run: the controller claims a host and PXE-boots it over Redfish; the host "
         "fetches its boot script from the controller, boots the inspector, posts its hardware report, "
-        "fetches bootstrap data, writes and verifies the image, and reports provisioned.",
+        "fetches bootstrap data, writes and verifies the image and reports provisioned, then powers off; "
+        "the controller powers the host on into the installed OS and the host becomes Ready.",
     )
     s.text(0, 20, "HOST STATE", "t-zone")
     for k, (a, b) in heads.items():
@@ -212,7 +215,7 @@ def host_states() -> None:
         "host-states",
         222,
         "PhysicalHost states: a new host becomes Available once its BMC answers. A claim makes it InUse; "
-        "it boots the inspector (Inspecting), writes its image (Deploying) and reports provisioned (Ready). "
+        "it boots the inspector (Inspecting), writes its image (Deploying) and reports provisioned; the controller then powers it on into the installed OS (Ready). "
         "An inspection timeout or a failed deployment puts it in Error. Releasing a host makes it Available "
         "again, through Cleaning when it wipes on release.",
     )
@@ -254,11 +257,11 @@ def host_states() -> None:
     xe = col[3] + 86
     s.line(xe, bot0, xe, top1 - 2)
     s.text(xe - 8, 134, "timed out", "t-wire", "end")
-    # Deploying: Ready on the provisioned report, Error on a failed one.
+    # Deploying: Ready once the controller has powered the host on into its OS, Error on a failed run.
     s.line(r[2], mid1, col[3] - 2, mid1)
     s.text(gap(2), mid1 - 8, "failed", "t-wire", "middle")
     s.line(col[2], mid1, r[1] + 2, mid1, "wire wire--accent")
-    s.text(gap(1), mid1 - 8, "provisioned", "t-wire", "middle")
+    s.text(gap(1), mid1 - 8, "OS started", "t-wire", "middle")
     # Release: back to Available, or through Cleaning when the host wipes on release.
     xr = col[1] + bw / 2
     s.line(xr, top1, xr, bot0 + 2, dash=True)
@@ -280,17 +283,19 @@ def contract_phases() -> None:
         ("INSPECTOR", "Phase 1: inspect", "POST {api}/api/v1/inspection/{ns}/{host} → 202", None),
         ("CONTROLLER", "Accept the report", "hardwareRequirements met: inspection-complete", ("progress", "Deploying")),
         ("INSPECTOR", "Phase 2: provision", "GET /bootstrap, /network-data; verify, write, inject", None),
-        ("INSPECTOR", "Report and reboot", "POST {api}/api/v1/provisioned/{ns}/{host} → 202", ("ready", "Ready")),
+        ("INSPECTOR", "Report and power off", "POST {api}/api/v1/provisioned/{ns}/{host} → 202; BootNext, power off", None),
+        ("CONTROLLER", "Start the installed OS", "wait for power-off and boot hooks; clear override; power on", ("ready", "Ready")),
     ]
     ch, gp = 60, 18
     h = len(phases) * (ch + gp) - gp
     s = Svg(
         "contract-phases",
         h,
-        "The provisioning contract in seven phases: the controller claims and arms the host; the boot "
+        "The provisioning contract in eight phases: the controller claims and arms the host; the boot "
         "infrastructure chainloads the per-host boot script; the controller renders the kernel command line; "
         "the inspector posts its report; the controller accepts it; the inspector fetches bootstrap data, "
-        "verifies and writes the image; and it reports provisioned and reboots.",
+        "verifies and writes the image; it reports provisioned and powers the host off; and the controller "
+        "powers it on into the installed OS.",
     )
     for i, (who, title, line, state) in enumerate(phases):
         y = i * (ch + gp)

@@ -29,7 +29,8 @@ trap 'rm -f "$TMP"' EXIT
   printf '# Generated CRD reference\n\n'
   printf 'Every type in `infrastructure.cluster.x-k8s.io/v1beta2`, generated from the Go API types of beskar7 [%s](https://github.com/beskar7/beskar7/tree/%s/api/v1beta2). For the fields in context, with examples, read the [API reference](../api-reference.md).\n\n' "$VERSION" "$VERSION"
   # Drop crd-ref-docs' own H1 (the page has one above), and write the product name
-  # lower-case as the site does; kinds such as Beskar7Machine are untouched.
-  sed -E '1{/^# /d}; s/\bBeskar7\b([^A-Za-z0-9]|$)/beskar7\1/g' "$TMP"
+  # lower-case as the site does; kinds such as Beskar7Machine are untouched. Also put the
+  # PCI address format in code: ":bus:" in plain text renders as an emoji.
+  sed -E '1{/^# /d}; s/\bBeskar7\b([^A-Za-z0-9]|$)/beskar7\1/g; s/"domain:bus:device\.function"/`domain:bus:device.function`/g' "$TMP"
 } > "$OUT"
 echo "CRD reference generated at src/docs/reference/crd-reference.md"

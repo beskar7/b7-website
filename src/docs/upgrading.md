@@ -1,8 +1,8 @@
 # Upgrading beskar7
 
-Find the section for the release you are on and read every section up to the one you are moving to. Each section lists only what you must do and what you will see change. Full detail is in the [CHANGELOG](https://github.com/beskar7/beskar7/blob/v0.16.0/CHANGELOG.md).
+Find the section for the release you are on and read every section up to the one you are moving to. Each section lists only what you must do and what you will see change. Full detail is in the [CHANGELOG](https://github.com/beskar7/beskar7/blob/v0.17.0/CHANGELOG.md).
 
-Target `v0.16.0`. Do not stop on `v0.6.0`: it cannot patch objects `v0.5.0` wrote (see [`v0.6.0` → `v0.6.1`](#v060-v061-unfreezes-objects)).
+Target `v0.17.0`. Do not stop on `v0.6.0`: it cannot patch objects `v0.5.0` wrote (see [`v0.6.0` → `v0.6.1`](#v060-v061-unfreezes-objects)).
 
 ## How to upgrade
 
@@ -14,13 +14,13 @@ Every release follows the same order:
 
 === "Helm"
 
-    Replace `0.16.0` with the version you are moving to:
+    Replace `0.17.0` with the version you are moving to:
 
     ```bash
     helm repo update
-    helm pull beskar7/beskar7 --version 0.16.0 --untar --untardir ./beskar7-0.16.0
-    kubectl apply -f ./beskar7-0.16.0/beskar7/crds/
-    helm upgrade beskar7 beskar7/beskar7 -n capb7-system --version 0.16.0 --reset-then-reuse-values
+    helm pull beskar7/beskar7 --version 0.17.0 --untar --untardir ./beskar7-0.17.0
+    kubectl apply -f ./beskar7-0.17.0/beskar7/crds/
+    helm upgrade beskar7 beskar7/beskar7 -n capb7-system --version 0.17.0 --reset-then-reuse-values
     ```
 
 === "Release manifest"
@@ -28,13 +28,13 @@ Every release follows the same order:
     The manifest lists the CRDs before the Deployment, so one apply does both:
 
     ```bash
-    kubectl apply -f https://github.com/beskar7/beskar7/releases/download/v0.16.0/beskar7-manifests-v0.16.0.yaml
+    kubectl apply -f https://github.com/beskar7/beskar7/releases/download/v0.17.0/beskar7-manifests-v0.17.0.yaml
     ```
 
 === "clusterctl"
 
     ```bash
-    clusterctl upgrade apply --infrastructure capb7-system/beskar7:v0.16.0
+    clusterctl upgrade apply --infrastructure capb7-system/beskar7:v0.17.0
     ```
 
     clusterctl does not update a NetworkPolicy you applied by hand.
@@ -53,23 +53,24 @@ Do not use `helm upgrade --reuse-values`. It ignores the new chart's `values.yam
 
 ```bash
 # Helm 3.14+: your overrides on top of the NEW chart's defaults.
-helm upgrade beskar7 beskar7/beskar7 -n capb7-system --version 0.16.0 --reset-then-reuse-values
+helm upgrade beskar7 beskar7/beskar7 -n capb7-system --version 0.17.0 --reset-then-reuse-values
 
 # Any Helm version: keep your settings in a file and pass it every time.
-helm upgrade beskar7 beskar7/beskar7 -n capb7-system --version 0.16.0 -f my-beskar7-values.yaml
+helm upgrade beskar7 beskar7/beskar7 -n capb7-system --version 0.17.0 -f my-beskar7-values.yaml
 ```
 
 `helm get values beskar7 -n capb7-system` shows what you set.
 
 ## Matching the inspector to the controller
 
-The controller and inspector share a versioned wire contract. A controller on contract `vN` needs an inspector that speaks `vN`. Within a major version changes are additive, so a controller tolerates an older inspector. It just lacks the newer capability. A `v5` controller also works with any `v4.x` inspector, except for machines with `targetImageLayout: Generic`. See the [backward-compatibility policy](inspector-contract.md#14-backward-compatibility-policy).
+The controller and inspector share a versioned wire contract. A controller on contract `vN` needs an inspector that speaks `vN`. Within a major version changes are additive, so a controller tolerates an older inspector. It just lacks the newer capability. A `v5` controller (v0.16.0 and later) also works with any `v4.x` inspector, except for machines with `targetImageLayout: Generic`, which need `v5` (inspector v0.8.0 or later). PCI device requirements and the first boot started by beskar7 need `v5.1` and `v5.2` (inspector v0.9.0 or later). See the [backward-compatibility policy](inspector-contract.md#14-backward-compatibility-policy).
 
 The running controller does not report its contract version. Look it up from the release:
 
 | beskar7 release | contract |
 |---|---|
-| `v0.16.0` | `v5` |
+| `v0.17.0` | `v5.2` |
+| `v0.16.1`, `v0.16.0` | `v5` |
 | `v0.15.1`, `v0.15.0` | `v4.6` |
 | `v0.14.0` | `v4.5` |
 | `v0.13.0`, `v0.12.0` | `v4.4` |
@@ -79,15 +80,60 @@ The running controller does not report its contract version. Look it up from the
 | `v0.4.0-alpha.8` | `v4.1` |
 | `v0.4.0-alpha.7` | `v4` |
 
-From a source checkout of a tag from `v0.4.0-alpha.9` on: `git show v0.16.0:test/contract/VERSION`. Earlier tags: `git show v0.4.0-alpha.8:docs/inspector-contract.md | head -5`.
+From a source checkout of a tag from `v0.4.0-alpha.9` on: `git show v0.17.0:test/contract/VERSION`. Earlier tags: `git show v0.4.0-alpha.8:docs/inspector-contract.md | head -5`.
 
 Inspector images are tagged by contract:
 
 ```bash
-docker pull ghcr.io/beskar7/beskar7-inspector:contract-v5
+docker pull ghcr.io/beskar7/beskar7-inspector:contract-v5.2
 ```
 
-That tag is inspector `v0.8.0`. `contract-v4.6` is `v0.7.0`, `contract-v4.5` is `v0.6.0`, and `contract-v4.4` is `v0.5.1` and `v0.5.2`. Up to `v0.5.0` the image is `ghcr.io/projectbeskar/beskar7-inspector`. After updating the inspector, replace its `vmlinuz` and `initrd.img` on your boot server.
+That tag is inspector `v0.9.0`. `contract-v5` is `v0.8.0`, `contract-v4.6` is `v0.7.0`, `contract-v4.5` is `v0.6.0`, and `contract-v4.4` is `v0.5.1` and `v0.5.2`. Up to `v0.5.0` the image is `ghcr.io/projectbeskar/beskar7-inspector`. After updating the inspector, replace its `vmlinuz` and `initrd.img` on your boot server.
+
+## `v0.16.1` → `v0.17.0`: contract `v5.2`, first boot started by beskar7
+
+Apply the CRDs before the controller, as in [How to upgrade](#how-to-upgrade). `Beskar7Machine` and `Beskar7MachineTemplate` gain `spec.hardwareRequirements.pciDevices`. `PhysicalHost` gains `spec.inspection.policy` and, in `status.inspectionReport`, `pciDevices` and `pciDevicesError`.
+
+The contract moves to `v5.2`. It only adds to `v5`, so the inspector you run today keeps working: it reboots the host into the installed OS itself, as before. Three features need inspector `v0.9.0` (`contract-v5.2`):
+
+- **`hardwareRequirements.pciDevices`.** With an older inspector the requirement fails with "report lists no PCI devices". With `matchAt: Claim` the machine waits instead (`NoMatchingPhysicalHost`), because no report stored before the upgrade lists PCI devices. After you upgrade the inspector, inspect those hosts again, for example with a new [`spec.inspection.request`](physicalhost.md#onboarding).
+- **The first boot started by beskar7.** The inspector powers the host off after it writes the disk, and the controller powers it on again once no [pre-boot hook](physicalhost.md#holding-a-boot) is left. The host stays `Deploying` until then, and the `InstalledOSBooted` condition says what it waits for. The BMC must be reachable at that point.
+- **A `/dev/disk/by-id` or `/dev/disk/by-path` link as `targetDisk`.** An older inspector fails the run on it, so upgrade the inspector before you change a pin.
+
+**Upgrade the controller first, then the inspector.** If a `v0.16.x` controller booted a host into inspector `v0.9.0`, let that host reach `Ready` before you upgrade the controller. Otherwise the new controller waits for a power-off that never comes, and after 5 minutes it forces off a host that is already running its OS, then powers it on again.
+
+A host that fails `hardwareRequirements` now keeps its disk. `/bootstrap` answers `404` until the machine has accepted the host's inspection report. Before, the inspector could write the disk while the check was still running.
+
+Check these before you upgrade:
+
+- **Callback-only instances (`--controllers=none`).** Upgrade them too: an older one still serves the bootstrap data before the hardware check.
+- **A long kernel command line.** The inspector's kernel keeps 2047 bytes of command line and used to drop the rest silently, a disk pin for example. `/boot` now answers `404` instead, the manager logs `kernel command line too long`, and the machine fails with `InspectionTimedOut`. Every install also takes 26 bytes more than with `v0.16.1`. The callback CA takes most of the space. **An install that only just fits today can get a `404` on every boot after the upgrade.** The new default certificate makes up for the 26 bytes. If you use another one, check it before you upgrade: see [Keep the callback CA small](ipxe-setup.md#keep-the-callback-ca-small).
+- **A new default certificate.** The certificate cert-manager issues for the webhook and the callback server has no common name any more, which makes the callback CA smaller. As at every renewal, hosts that are being provisioned, cleaned or onboarded at that moment fail, so upgrade while there are none. Then:
+    - `clusterctl upgrade` creates the `Certificate` `capb7-serving-cert` again without the changes you made to it. **If you added your external address by hand, add it again right after the upgrade**: until then hosts refuse the callback server. If you never added one, cert-manager keeps the old certificate until its next renewal, so have it issue the new one now: `kubectl delete secret capb7-webhook-server-cert -n capb7-system`.
+    - `kubectl apply` also resets `spec.dnsNames`, so add your external names again. It keeps IP addresses you added.
+    - Helm needs no extra step.
+    - If you built iPXE with the default certificate (`TRUST=`), build it again with the new one.
+    - If a callback-only instance uses a copy of the default certificate, copy the new files over.
+
+    Certificates from your own CA and the chart's `certManager.enabled: false` don't change.
+
+- **Manager downtime.** A new deployment now waits while the in-cluster manager is down, even if a callback-only instance still answers. The inspector waits for a limited time (30 minutes by default). After that it gives up, and the machine later fails with `DeploymentTimedOut`.
+- **Onboarding cap.** At most 5 onboarding runs are in progress at once, `spec.inspection.request` runs included. Set the chart value `onboarding.maxConcurrent: 0` (flag `--max-concurrent-host-inspections=0`) to keep the old behaviour.
+- **`insecureSkipVerify: true` together with `caBundleSecretRef`.** Remove one of the two from the `PhysicalHost`. If the credentials Secret doesn't carry `bmc-insecure-transport: "true"`, a machine that claimed such a host used to wait for that annotation (`WaitingForBMC`). If its inspection hasn't started, it now fails with `PhysicalHostError`.
+- **Cleaning and onboarding timeouts.** A BMC that keeps refusing the boot now ends the run once `--cleaning-timeout` or `--onboarding-timeout` has passed.
+- **`clusterctl generate cluster` without `--flavor`** now renders a kubeadm cluster on a cloud image. See [Cluster templates](cluster-templates.md).
+- **Metrics alerts.** Some failed `Beskar7Cluster` reconciles used to count as successes. They now count as errors, so an alert on `beskar7_controller_reconciliation_total` or `beskar7_controller_errors_total` may fire more often.
+- **State gauges.** A namespace whose last host, machine or cluster is deleted no longer has series for that kind, where it had zeros. An alert that compares one of these gauges to `0` stops matching there: use `absent()`, or `sum(...) or vector(0)`. See [Metrics](metrics.md#how-the-state-gauges-are-computed).
+- **`status.addresses` is empty.** The controllers no longer read addresses from the BMC, because a BMC rarely knows the IP of the installed OS and usually reported placeholders such as `0.0.0.0`. `PhysicalHost.status.addresses` and `Beskar7Machine.status.addresses` stay in the API, empty, and the first reconcile after the upgrade clears what an earlier release stored. New `Machine`s get no addresses; the node's are on its `Node`. Cluster API doesn't clear a `Machine`'s addresses when the `Beskar7Machine` has none, so an existing `Machine` keeps the old ones. To remove them, use `kubectl edit machine <name> --subresource=status`.
+- **Kairos clusters with several control-plane nodes need cluster-api-provider-kairos `v0.3.0` or later.** An older version lets another control-plane node join only if the `Machine` has an address, which it could get only from a BMC that reported the real one. `v0.3.0` uses the `Node`'s address instead. Upgrade it first. On a k0s cluster, then also remove the old addresses from the existing control-plane `Machine`s, as above, after the beskar7 upgrade and before you add or replace a control-plane node.
+
+Coming from `v0.16.0` or earlier, go straight to `v0.17.0` and follow the sections below too.
+
+## `v0.16.0` → `v0.16.1`: UEFI PXE boot, Kairos endpoint rule
+
+An in-place controller upgrade with nothing to apply first: no CRD, API, RBAC, chart template or contract change (still `v5`), so keep your inspector. The one-time PXE boot now asks the BMC for UEFI when the BMC reports a boot mode; see [Hardware compatibility](hardware-compatibility.md).
+
+The Kairos ClusterClasses `beskar7-kairos-k0s` and `beskar7-kairos-k3s` now reject a `controlPlaneEndpoint` change. A class you applied from `v0.16.0` doesn't have the rule: apply the class from the `v0.16.1` release again to get it.
 
 ## `v0.15.1` → `v0.16.0`: cloud images, onboarding runs, cluster templates
 
@@ -143,7 +189,7 @@ Behaviour change, with host pools on or off: a host's inspection report is dropp
 - A machine with `hardwareRequirements.matchAt: Claim` skips such a host and waits with `PhysicalHostAssociated=False` (`NoMatchingPhysicalHost`). Nothing inspects an `Available` host, so `matchAt: Claim` never matches a `Metadata` host.
 - If you combine the two, pick hosts with `hostSelector` labels instead.
 
-Change any `targetDisk` pin on a `Beskar7Machine` or `Beskar7MachineTemplate` to a kernel name (`/dev/nvme0n1`, `sda`), or leave it empty. The `v0.13.0` docs recommended `/dev/disk/by-id` and `by-path` pins. They fail the provisioning run, because the inspector has no udev ([#350](https://github.com/beskar7/beskar7/issues/350)). A kernel name can point at a different disk on a host with several disks of one kind.
+Change any `targetDisk` pin on a `Beskar7Machine` or `Beskar7MachineTemplate` to a kernel name (`/dev/nvme0n1`, `sda`), or leave it empty. The `v0.13.0` docs recommended `/dev/disk/by-id` and `by-path` pins. They fail the provisioning run, because the inspector has no udev ([#350](https://github.com/beskar7/beskar7/issues/350)). A kernel name can point at a different disk on a host with several disks of one kind. Inspector `v0.9.0` and later accept these links.
 
 The contract moves to `v4.5`. Your `v0.5.2` inspector keeps working, and upgrading to `v0.6.0` is optional.
 
@@ -172,6 +218,7 @@ What to do:
    ```
 
    If your values set `controllerManager.image.repository`, change it to `ghcr.io/beskar7/manager` (or your mirror) first. `--reset-then-reuse-values` keeps your value, and the old path has no `v0.13.0` image.
+
 2. **Release manifest or kustomize.** Apply the new manifest. An overlay whose `images:` entry sets `newName: ghcr.io/projectbeskar/beskar7/beskar7` needs the new name.
 3. **Callback-only instances** from your own manifests: set the image to `ghcr.io/beskar7/manager:v0.13.0`.
 4. **Mirrors and admission policies** that copy or allow `ghcr.io/projectbeskar/…`: add `ghcr.io/beskar7/manager`, and `ghcr.io/beskar7/beskar7-inspector` if you mirror the inspector. Accept the new signing identity. The regexp in [Verify release artifacts](installation.md#verify-release-artifacts) accepts both orgs, but a policy pinned to the old identity rejects `v0.13.0`.
@@ -183,6 +230,7 @@ What to do:
        type: InfrastructureProvider
        url: https://github.com/beskar7/beskar7/releases/latest/infrastructure-components.yaml
    ```
+
 6. **Go code** that imports this module: change the import paths, then run `go get github.com/beskar7/beskar7@v0.13.0` and `go mod tidy`.
 
 The inspector's boot files come from your boot server, so `inspectionImageURL` and `--cleaning-image-url` do not change. Inspector `v0.5.1` behaves like `v0.5.0`, and `v0.5.0` keeps working.
@@ -204,6 +252,7 @@ From `v0.10.2` or earlier, also do [`v0.10.2` → `v0.11.0`](#v0102-v0110-networ
     - Serve inspector `v0.5.0`'s `vmlinuz` and `initrd.img`, and point `--cleaning-image-url` (Helm `cleaning.imageURL`) at their base URL. Without the URL, a `Metadata` host stays `Cleaning` with `HostCleaned=False` (`CleaningNotConfigured`). With an older inspector the run times out after `--cleaning-timeout` (default `20m`, Helm `cleaning.timeout`) and the host is held in `Error`.
 
    Setting `Metadata` on an `Available` host does not wipe it. The wipe runs at its next release. A host created with `Metadata`, or arriving through `clusterctl move`, is wiped once before it is first `Available`. The wipe is not a secure erase. See [Disk cleaning on release](physicalhost.md#disk-cleaning-on-release).
+
 4. **Node providerID** needs `--enable-node-provider-id` (Helm `nodeProviderID.enabled`), and then only works for a `Beskar7Cluster` with `spec.setNodeProviderID: true`. Read [Setting `Node.spec.providerID`](security/index.md#setting-nodespecproviderid-on-workload-clusters) first. The per-distro image stages and `/oem/beskar7/provider-id` stay the default.
 
 What you will see: a fourth controller, `beskar7machine-nodeproviderid`, in metrics and logs even with the flag off. Some `Ready`-path log lines moved to `V(1)`.
@@ -230,6 +279,7 @@ The instance now reads Secrets by name instead of caching them, so its Role need
    ```bash
    kubectl apply -n <namespace> -k config/rbac/callback-only/watched-namespace
    ```
+
 3. Check the grants (you need permission to impersonate). Expect yes, no, no:
 
    ```bash
@@ -440,12 +490,14 @@ No CRD-schema change and no contract change (still `v4.2`). Three things need yo
    ```
 
    A Secret you miss is not fatal. Its hosts report `RedfishConnectionReady=False` (`CredentialsNotAuthorized`) and keep their state. Annotating recovers them. See [troubleshooting issue 17](troubleshooting.md#physicalhost-reports-credentialsnotauthorized).
+
 2. **Set the control-plane endpoint explicitly**, if you relied on discovery. `Beskar7Cluster` no longer derives it from a control-plane Machine's address. It comes from `Cluster.spec.controlPlaneEndpoint`, otherwise `Beskar7Cluster.spec.controlPlaneEndpoint`, and both need a host and a port. Without either, `ControlPlaneEndpointReady=False`. Running Machines are not affected. For a `ClusterClass`, template it through a variable or set it on the topology Cluster, as [`examples/clusterclass.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/clusterclass.yaml) does.
 
    ```bash
    kubectl get beskar7clusters -A -o custom-columns='NS:.metadata.namespace,NAME:.metadata.name,HOST:.spec.controlPlaneEndpoint.host,PORT:.spec.controlPlaneEndpoint.port'
    kubectl get clusters -A -o custom-columns='NS:.metadata.namespace,NAME:.metadata.name,HOST:.spec.controlPlaneEndpoint.host,PORT:.spec.controlPlaneEndpoint.port'
    ```
+
 3. **Upgrade with no host `Inspecting` or `Deploying`.** Callback credentials now live only in the per-host `<host>-bootstrap-token` Secret. A run in flight gets `401` until the new leader reconciles its machine, then fails with `InspectionTimedOut` or `DeploymentTimedOut`. Tokens minted earlier stop working on `Ready` hosts, which is harmless. The `bootstrap-token` and `boot-nonce` annotations are removed from every `PhysicalHost`. `status.bootstrap` only mirrors the Secret, so a tool that wrote those annotations must use the Secret.
 
    ```bash
@@ -507,6 +559,7 @@ What changes:
        (.status.conditions[]? | select(.type=="InfrastructureReady") | .message)]
     | @tsv'
   ```
+
 - **`MachineHealthCheck` needs the v1beta2 schema and longer timeouts.** CAPI v1.11+ does not read `failureReason`. It sees a failed machine only through the mirrored `InfrastructureReady` condition and, while there is no Node, `nodeStartupTimeoutSeconds`. A machine still provisioning looks the same as a failed one, so both timeouts must outlast a whole provisioning run:
 
   ```yaml
@@ -520,6 +573,7 @@ What changes:
   ```
 
   CAPI v1.11+ also renamed the `MachineHealthCheck` fields (`spec.nodeStartupTimeout` → `spec.checks.nodeStartupTimeoutSeconds`, `spec.maxUnhealthy`/`unhealthyRange` → `spec.remediation.triggerIf.unhealthyLessThanOrEqualTo`/`unhealthyInRange`, `spec.unhealthyConditions` → `spec.checks.unhealthyNodeConditions`). Convert a hand-written one using [`examples/machinehealthcheck.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/examples/machinehealthcheck.yaml). The derivation is in [Remediating with a `MachineHealthCheck`](beskar7machine.md#remediating-with-a-machinehealthcheck).
+
 - **`Cluster.spec.paused` is now honoured**, as is the `cluster.x-k8s.io/paused` annotation on the `Beskar7Machine` or `Beskar7Cluster`. You no longer annotate beskar7 objects by hand before `clusterctl move`. The annotation on the `Cluster` object itself is no longer checked. If you paused that way, switch:
 
   ```bash
@@ -529,6 +583,7 @@ What changes:
   ```
 
   `PhysicalHost` pauses on its own annotation only, as before.
+
 - **Go API:** `Beskar7Machine.spec.providerID` is `string`, not `*string`. The YAML is unchanged.
 
 A machine already `Failed` stays `Failed` ([Terminal failures](beskar7machine.md#terminal-failures)).
@@ -644,6 +699,7 @@ Contract `v4.2` is frozen. Upgrade the inspector to a `contract-v4.2` build. A `
      | jq -r '.items[] | select(.spec.redfishConnection.caBundleSecretRef | type == "object")
               | "\(.metadata.namespace)/\(.metadata.name) -> \(.spec.redfishConnection.caBundleSecretRef.name)"'
    ```
+
 2. **`Beskar7Machine.spec.configurationURL` was removed.** It was never consumed. Remove it from manifests and templates: `grep -rn "configurationURL" your-manifests/`.
 3. **Numeric fields are `int32`** (`minCPUCores`, `minMemoryGB`, `minDiskGB`, `cores`, `threads`, `sizeGB`). Only matters if you generate manifests programmatically.
 

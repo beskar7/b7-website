@@ -60,9 +60,9 @@ theme:
     - toc.follow
 
 extra:
-  beskar7_version: v0.16.0
-  inspector_version: v0.8.0
-  contract_version: v5
+  beskar7_version: v0.17.0
+  inspector_version: v0.9.0
+  contract_version: v5.2
   generator: false
   social:
     - icon: fontawesome/brands/github

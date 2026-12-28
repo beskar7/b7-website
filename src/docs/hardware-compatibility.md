@@ -13,14 +13,13 @@ A host has to work in two places. Its BMC, which the controller drives over Redf
 | Forced power off | `Reset` with `ForceOff` (a host that ignored the shutdown, or one released mid-run) |
 | Restart | `Reset` with `ForceRestart` (a host already on at claim) |
 | Power state | `PowerState` |
-| PXE boot | `Boot.BootSourceOverrideTarget = Pxe`, `BootSourceOverrideEnabled = Once` |
+| PXE boot | `Boot.BootSourceOverrideTarget = Pxe`, `BootSourceOverrideEnabled = Once`, and `BootSourceOverrideMode = UEFI` when the BMC reports a mode. If the BMC refuses the mode, beskar7 sends the override again without it, and the host boots in the mode the BMC has stored. |
 | Clear the override | `BootSourceOverrideEnabled = Disabled` and `BootSourceOverrideTarget = None`, both sent |
 | System information | `Manufacturer`, `Model`, `SerialNumber`, `Status` |
-| Network addresses | `EthernetInterfaces`, or `NetworkInterfaces` if none yields an address |
 
 The BMC user needs the privileges to read the system, change its power state and set the boot override.
 
-**Host.** x86_64 only: the inspector is an `x86_64` binary, so `aarch64` hosts are not supported. The host must network-boot with iPXE, and network boot must be enabled in its firmware on the provisioning NIC. beskar7 sets the one-time PXE override but does not choose the boot mode. Your DHCP and iPXE setup does, and the [iPXE setup guide](ipxe-setup.md) covers x86_64 UEFI. The inspection report records the boot mode it saw (`UEFI` or `Legacy`).
+**Host.** x86_64 only: the inspector is an `x86_64` binary, so `aarch64` hosts are not supported. The host must network-boot with iPXE, and network boot must be enabled in its firmware on the provisioning NIC. beskar7 sets the one-time PXE override, and sets its mode to `UEFI` when the BMC reports a mode, whatever mode the BMC has stored. Legacy BIOS boot is not supported. Your DHCP and iPXE setup decides the rest, and the [iPXE setup guide](ipxe-setup.md) covers x86_64 UEFI. The inspection report records the boot mode it saw (`UEFI` or `Legacy`).
 
 **Network.** The manager reaches each BMC. The host can reach DHCP, your boot server and image server, and the manager's callback endpoint (HTTPS, port 8082 by default). See [iPXE setup](ipxe-setup.md).
 
@@ -43,7 +42,7 @@ Besides the hardware above, the Redfish side is tested against:
 
 - A fake BMC (`internal/redfishmock`, served by `cmd/mock-redfish`) with Dell, HPE, Lenovo, Supermicro and generic service roots. `make smoke` drives claim, power and release against it. It accepts a boot-override `PATCH` but does not store it.
 - The DMTF reference mockup `public-rackmount1`, walked by the real client to catch parsing regressions.
-- sushy-tools, a libvirt-backed Redfish emulator, in the maintainers' VM lab, for the end-to-end loop: claim, PXE, inspect, write the image, callback, `Ready` node.
+- sushy-tools, a libvirt-backed Redfish emulator, in the maintainers' VM lab, for the end-to-end loop: claim, PXE, inspect, write the image, callback, `Ready` node. If a libvirt domain names its firmware with a manual `<loader>` instead of `firmware='efi'`, the first PXE boot that sets the UEFI mode resets the VM's NVRAM: sushy-tools rebuilds the loader and points the VM at a new NVRAM file made from its template. sushy-tools 2.2.0 also refuses a clear of the override that sends `Disabled` and `None` together, with HTTP 500. beskar7 logs the refusal and carries on with the override still set.
 
 Emulators follow the spec, so they cannot show the quirks real firmware has. To add your hardware to the table, [open an issue](https://github.com/beskar7/beskar7/issues) with the vendor, BMC model, firmware revision, and what worked or did not. Include the output of `curl -k -u "<user>" https://<bmc-address>/redfish/v1/ | jq`, the manager logs and the `PhysicalHost` conditions.
 
@@ -65,26 +64,11 @@ Use inspector `v0.3.4` or later on physical servers. Earlier releases shipped on
 
 ### Supported drivers
 
-The authoritative list is the inspector's [`modules.list`](https://github.com/beskar7/beskar7-inspector/blob/main/modules.list). As of `v0.3.4`:
-
-| Kind | Families | Drivers |
-|---|---|---|
-| Storage | SATA (AHCI; legacy Intel PIIX/ICH) | `ahci`, `ata_piix` |
-| | NVMe | `nvme` |
-| | SAS HBAs and RAID: Broadcom/LSI MegaRAID (Dell PERC and others), SAS2/SAS3 HBAs, SAS4 Tri-Mode; Microchip SmartPQI (HPE Smart Array Gen10+); HPE Smart Array before Gen10; Adaptec | `megaraid_sas`, `mpt3sas`, `mpi3mr`, `smartpqi`, `hpsa`, `aacraid` |
-| | Virtual: virtio, VMware PVSCSI | `virtio_blk`, `virtio_scsi`, `vmw_pvscsi` |
-| Network | Intel 1/2.5/10/25/40/100GbE | `e1000`, `e1000e`, `igb`, `igc`, `ixgbe`, `i40e`, `ice` |
-| | Broadcom NetXtreme, NetXtreme II, NetXtreme-C/E | `tg3`, `bnx2`, `bnx2x`, `bnxt_en` |
-| | NVIDIA/Mellanox ConnectX-3 and ConnectX-4+ | `mlx4_en`, `mlx5_core` |
-| | Realtek | `r8169` |
-| | Marvell/QLogic FastLinQ, Emulex OneConnect, Marvell/Aquantia AQtion, AMD/Solarflare, Chelsio T4-T6, Cisco UCS VIC | `qede`, `be2net`, `atlantic`, `sfc`, `cxgb4`, `enic` |
-| | Virtual: virtio, VMware vmxnet3 | `virtio_net`, `vmxnet3` |
-
-SATA, SAS and RAID volumes all appear through `sd_mod`, which ships too. Drivers that need device firmware get it from the image.
+The inspector ships a fixed set of storage and network drivers, and the firmware they need. The inspector's [hardware page](https://github.com/beskar7/beskar7-inspector/blob/main/docs/hardware.md) lists them by family and driver name.
 
 The inspector has been boot-tested on QEMU's emulated hardware, and on the physical hardware above with `i40e` and NVMe ([Tested hardware](#tested-hardware)). The other drivers have not been tested on physical hardware.
 
-To check a host before you enroll it, boot any Linux live image and run `lspci -k`. The `Kernel driver in use` line under the NIC and the storage controller should name a driver from the table.
+To check a host before you enroll it, boot any Linux live image and run `lspci -k`. The `Kernel driver in use` line under the NIC and the storage controller should name a driver from that list.
 
 ### When a driver is missing
 
@@ -92,8 +76,8 @@ Watch the host's console (the BMC's virtual console or serial-over-LAN). The ins
 
 | Missing driver | Console | What beskar7 shows |
 |---|---|---|
-| NIC | `beskar7-inspector: run failed: no network interface found` | No inspection report arrives. The machine fails with `InspectionTimedOut` after `--inspection-timeout` (default 10 minutes). |
-| Storage controller | `beskar7-inspector: run failed: no eligible target disk found` | The report arrives but the disk is missing from `status.inspectionReport.disks`. The machine fails at once with `DeploymentFailed`, and the host's `status.errorMessage` reads `inspector reported deploy failure: no eligible target disk`. Inspectors before `v0.3.4` report nothing, so the machine fails with `DeploymentTimedOut` after `--deployment-timeout` (default 20 minutes). |
+| NIC | `beskar7: boot: run failed: no network interface found` | No inspection report arrives. The machine fails with `InspectionTimedOut` after `--inspection-timeout` (default 10 minutes). |
+| Storage controller | `beskar7: boot: run failed: no eligible target disk found` | The report arrives but the disk is missing from `status.inspectionReport.disks`. The machine fails at once with `DeploymentFailed`, and the host's `status.errorMessage` reads `inspector reported deploy failure: no eligible target disk`. Inspectors before `v0.3.4` report nothing, so the machine fails with `DeploymentTimedOut` after `--deployment-timeout` (default 20 minutes). |
 
 On a host with several NICs, a missing driver for the NIC it PXE-booted from can show as `BOOTIF MAC <mac> matched no interface`. When the boot script passes `BOOTIF`, the inspector uses only that NIC.
 

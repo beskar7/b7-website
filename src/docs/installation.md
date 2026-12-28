@@ -7,7 +7,7 @@ This page installs beskar7 into an existing cluster. To build from source, see [
 - Kubernetes v1.31+.
 - [Cluster API](https://cluster-api.sigs.k8s.io/user/quick-start.html) v1.11+. The controller reads the `cluster.x-k8s.io/v1beta2` API.
 - [cert-manager](https://cert-manager.io/docs/installation/) v1.16+. It issues the webhook and callback certificates. Skip this if you install with `clusterctl`, which installs it for you.
-- A boot network: DHCP and an HTTPS boot server that bare-metal hosts can reach. See [iPXE setup](ipxe-setup.md).
+- A boot network that bare-metal hosts reach: DHCP and TFTP for iPXE, an HTTPS server for the inspector's kernel and initrd, and a dynamic boot service that maps each host's MAC to its boot nonce. See [iPXE setup](ipxe-setup.md).
 - The [`beskar7-inspector`](https://github.com/beskar7/beskar7-inspector) boot files on that boot server.
 
 ```bash
@@ -24,7 +24,7 @@ Hosts reach the callback server on `:8082` while they PXE-boot, before they join
     ```bash
     helm repo add beskar7 https://beskar7.github.io/beskar7
     helm repo update
-    helm install beskar7 beskar7/beskar7 --version 0.16.0 \
+    helm install beskar7 beskar7/beskar7 --version 0.17.0 \
       --namespace capb7-system --create-namespace
     ```
 
@@ -33,7 +33,7 @@ Hosts reach the callback server on `:8082` while they PXE-boot, before they join
     To expose the callback server to the provisioning network at install time:
 
     ```bash
-    helm install beskar7 beskar7/beskar7 --version 0.16.0 \
+    helm install beskar7 beskar7/beskar7 --version 0.17.0 \
       --namespace capb7-system --create-namespace \
       --set callback.service.type=LoadBalancer \
       --set bootstrap.urlBase=https://beskar7.example.com:8082 \
@@ -63,12 +63,14 @@ Hosts reach the callback server on `:8082` while they PXE-boot, before they join
 
     This install creates the `capb7-system` namespace, a `ClusterIP` Service `capb7-controller-manager` on `:8082`, and a cert-manager `Certificate` named `capb7-serving-cert`. To expose the callback server, patch the Service to `LoadBalancer` or `NodePort`, or put an Ingress in front. Then add the external name to the `Certificate`'s `spec.dnsNames` or `spec.ipAddresses`. If the management cluster has no route to the provisioning network, run a [callback-only manager](ipxe-setup.md#management-cluster-off-the-provisioning-network-a-callback-only-instance) there instead.
 
-    To install a build from a source checkout, run `make clusterctl-override VERSION=v0.16.99-dev` in the [beskar7 repository](https://github.com/beskar7/beskar7), with a version no release uses. It writes `~/.cluster-api/overrides/infrastructure-beskar7/v0.16.99-dev/`; add an `images:` entry for `infrastructure-beskar7` to your clusterctl config that points at the image you built, then run `clusterctl init --infrastructure beskar7:v0.16.99-dev`. Never use a released version: clusterctl reads the override before GitHub, so it would replace that release in every later `clusterctl init`, `generate cluster` and `upgrade` on the machine.
+    `clusterctl upgrade` drops the changes you made to the `Certificate`, so make them again after every upgrade.
+
+    To install a build from a source checkout, run `make clusterctl-override VERSION=v0.17.99-dev` in the [beskar7 repository](https://github.com/beskar7/beskar7), with a version no release uses. The major and minor version must be a series listed in `metadata.yaml`. It writes `~/.cluster-api/overrides/infrastructure-beskar7/v0.17.99-dev/`. The components then name the image `ghcr.io/beskar7/manager:v0.17.99-dev`, which does not exist, so add an `images:` entry for `infrastructure-beskar7` to your clusterctl config that points at the image you built. Then run `clusterctl init --infrastructure beskar7:v0.17.99-dev`. Never use a released version: clusterctl reads the override before GitHub, so it would replace that release in every later `clusterctl init`, `generate cluster` and `upgrade` on the machine.
 
 === "Manifest"
 
     ```bash
-    kubectl apply -f https://github.com/beskar7/beskar7/releases/download/v0.16.0/beskar7-manifests-v0.16.0.yaml
+    kubectl apply -f https://github.com/beskar7/beskar7/releases/download/v0.17.0/beskar7-manifests-v0.17.0.yaml
     ```
 
     This applies the CRDs, RBAC and the controller Deployment into `capb7-system`, with the default `bootstrap.urlBase`. Do not apply `infrastructure-components.yaml` directly. It keeps `${…}` placeholders for `clusterctl` to fill in.
@@ -84,7 +86,7 @@ The controller pod should be `Running` within a minute, and the `Certificate` `R
 
 ## Configuration
 
-For all Helm values, see [`values.yaml`](https://github.com/beskar7/beskar7/blob/v0.16.0/charts/beskar7/values.yaml).
+For all Helm values, see [`values.yaml`](https://github.com/beskar7/beskar7/blob/v0.17.0/charts/beskar7/values.yaml).
 
 | Value | What it does |
 |---|---|
@@ -119,6 +121,7 @@ Before you move a namespace:
     ```
 
     A moved Secret keeps its annotations. If you create one by hand on the target, copy the `beskar7.infrastructure.cluster.x-k8s.io/bmc-addresses` annotation (and `bmc-insecure-transport`, if the source has it). Without them the moved hosts report `RedfishConnectionReady = False (CredentialsNotAuthorized)`. They stay `Ready` and their machines stay `Provisioned`. See [PhysicalHost → Binding the credentials to their BMC](physicalhost.md#binding-the-credentials-to-their-bmc).
+
 3. **Re-apply the CRDs on an existing install.** `helm upgrade` never touches CRDs, so older ones lack the labels. See [Upgrading](upgrading.md).
 
 What happens during the move:
@@ -141,26 +144,52 @@ Rehearse a move on a lab cluster before you rely on it for a live workload clust
 
 ## Verify release artifacts
 
-Container images are signed with [cosign](https://docs.sigstore.dev/), keyless, bound to the release workflow's identity. The controller image also carries a signed SPDX SBOM attestation. Verify an image before you deploy it:
+What a release signs:
+
+| Artifact | Signature | Releases |
+|---|---|---|
+| Container images (`manager`, `mock-redfish`, `mock-inspector`) | keyless [cosign](https://docs.sigstore.dev/) signature | `v0.4.0-alpha.9` and later |
+| SPDX SBOM of the manager image | signed cosign attestation on the image. The same SBOM is the `sbom.spdx.json` asset. | `v0.4.0-alpha.9` and later |
+| `checksums.txt` (SHA-256 of the manifests, `metadata.yaml` and the templates) | keyless cosign bundle, `checksums.txt.cosign.bundle` | `v0.17.0` and later. Earlier `checksums.txt` files are not signed. |
+| Build provenance (SLSA) | none: the images are built without a provenance attestation | none |
+
+Keyless signing binds each signature to the release workflow run that made it. There is no long-lived key. The identity is the workflow file at the release tag, so verify against the exact tag you install. Releases up to `v0.12.0` were built in `github.com/projectbeskar/beskar7`, later ones in `github.com/beskar7/beskar7`. Images before `v0.4.0-alpha.9` carry no signature.
+
+Verify an image before you deploy it (`v0.13.0` and later):
 
 ```bash
-IMAGE=ghcr.io/beskar7/manager:<tag>   # v0.13.0 and later
-# IMAGE=ghcr.io/projectbeskar/beskar7/beskar7:<tag>   # v0.4.0-alpha.9 to v0.12.0
+TAG=v0.17.0
+IMAGE=ghcr.io/beskar7/manager:$TAG
+IDENTITY=https://github.com/beskar7/beskar7/.github/workflows/release.yml@refs/tags/$TAG
 
 cosign verify "$IMAGE" \
-  --certificate-identity-regexp '^https://github\.com/(projectbeskar|beskar7)/beskar7/\.github/workflows/release\.yml@refs/tags/.*$' \
+  --certificate-identity "$IDENTITY" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+# The SBOM attestation, manager image only:
+cosign verify-attestation --type spdxjson "$IMAGE" \
+  --certificate-identity "$IDENTITY" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-To inspect the SBOM, run `cosign verify-attestation --type spdxjson "$IMAGE"` with the same two flags.
+For `v0.4.0-alpha.9` to `v0.12.0`, use `IMAGE=ghcr.io/projectbeskar/beskar7/beskar7:$TAG` and `IDENTITY=https://github.com/projectbeskar/beskar7/.github/workflows/release.yml@refs/tags/$TAG`.
 
-The regexp accepts both orgs: releases up to v0.12.0 were signed from `projectbeskar/beskar7`, later ones from `beskar7/beskar7`. Images before `v0.4.0-alpha.9` carry no signature. A failed verification means the image did not come from the release workflow. Do not deploy it.
+For a release that ships `checksums.txt.cosign.bundle`, verify the checksum file, then the files it lists:
 
-The `beskar7-inspector` boot files (`vmlinuz`, `initrd.img`) ship with `sha256sums.txt`. Check them with `sha256sum -c sha256sums.txt --ignore-missing`.
+```bash
+cosign verify-blob checksums.txt --bundle checksums.txt.cosign.bundle \
+  --certificate-identity "$IDENTITY" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum -c checksums.txt --ignore-missing
+```
+
+A failed verification means the artifact was not produced by this project's release workflow for that tag. Do not deploy it.
+
+The `beskar7-inspector` boot files (`vmlinuz`, `initrd.img`) ship with `sha256sums.txt` and its signature, `sha256sums.txt.cosign.bundle`. The inspector's [install guide](https://github.com/beskar7/beskar7-inspector/blob/main/docs/install.md#verify-the-files) has the commands.
 
 ## Next steps
 
 - [Quick start](quick-start.md): enrol a host and provision a node.
-- [iPXE setup](ipxe-setup.md): DHCP and the boot server.
+- [iPXE setup](ipxe-setup.md): DHCP, the HTTPS boot server and the dynamic boot service.
 - [Cluster templates](cluster-templates.md): generate a whole cluster with clusterctl.
 - [Concepts](introduction.md): the CRD kinds.

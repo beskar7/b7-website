@@ -50,9 +50,9 @@ Each phase of a provisioning run, from claim to a booted OS:
 3. The host runs DHCP and iPXE, and fetches its boot script from `/boot`. The script carries the kernel cmdline with the callback address, token and target image.
 4. The inspector brings up the NIC, probes the hardware and picks the target disk.
 5. The inspector posts its report to `/inspection`. The handler stores it in a ConfigMap and annotates the `PhysicalHost`. The `PhysicalHost` controller moves it into status.
-6. The `Beskar7Machine` controller checks the report against `minCPUCores`, `minMemoryGB` and `minDiskGB`. A miss fails the machine. A match moves the host to `Deploying`.
+6. The `Beskar7Machine` controller checks the report against `minCPUCores`, `minMemoryGB`, `minDiskGB` and `pciDevices`. A miss fails the machine. A match moves the host to `Deploying`.
 7. The inspector fetches the bootstrap data from `/bootstrap`, streams the digest-pinned image to the disk and checks its SHA-256. It writes the bootstrap data into the image's `COS_OEM` partition, or to a config drive with [`targetImageLayout: Generic`](beskar7machine.md#cloud-images-targetimagelayout-generic).
-8. The inspector posts `/provisioned` and reboots. The firmware boots the new OS directly, with no `kexec`.
+8. The inspector posts `/provisioned`. With inspector v0.9.0 (contract v5.2) it then sets the next boot to the installed OS and powers the host off. The controller waits for the power-off (it forces it after 5 minutes), waits for any pre-boot hooks, clears the boot override and powers the host on. The host stays `Deploying` with `InstalledOSBooted=False` until then. An older inspector reboots the host itself. The firmware boots the new OS directly, with no `kexec`.
 9. The host goes to `Ready`. The machine sets `providerID`, `status.ready` and `status.initialization.provisioned`, and the node joins the cluster.
 
 The timeline with the `PhysicalHost` state at each step:
@@ -66,7 +66,7 @@ Two machines can race for one host. The claim is a single write with an optimist
 Failures end in a condition or in `Error` on the host, not in a retry loop. Check these in order:
 
 - **No report within `--inspection-timeout` (default 10m):** the machine fails with `InspectionTimedOut` and the host goes to `Error` until it is released.
-- **Hardware too small:** the machine fails with `HardwareRequirementsNotMet`. Lower the requirement or use other hardware, then recreate the machine.
+- **Hardware too small, or no matching PCI device:** the machine fails with `HardwareRequirementsNotMet`. Lower the requirement or use other hardware, then recreate the machine.
 - **Deployment takes longer than `--deployment-timeout` (default 20m):** the machine fails with `DeploymentTimedOut`.
 - **The inspector reports `/provision-failed`:** the host goes to `Error` and the machine fails with `DeploymentFailed`.
 - **BMC unreachable:** `RedfishConnectionReady=False` with reason `BMCUnreachable`, retried every 15 seconds. A machine already holding the host waits (`WaitingForBMC`) and does not fail.
@@ -76,7 +76,7 @@ A failed machine is not retried. Delete and recreate it. See [State management](
 
 ## Security and networking
 
-- The bearer token is 32 random bytes, stored in the `<host>-bootstrap-token` Secret. It lasts 60 minutes and is cut to 5 minutes once the host is `Ready` or the machine fails. Details are in [Security](security/index.md).
+- The bearer token is 32 random bytes, stored in the `<host>-bootstrap-token` Secret. It lasts 60 minutes and is cut to 5 minutes once the host is `Ready` or the machine fails, and then only `/provisioned` and `/provision-failed` accept it. Details are in [Security](security/index.md).
 - BMC credentials go only to the addresses listed in the Secret's `bmc-addresses` annotation. See [Where the credentials may go](security/configuration.md#where-the-credentials-may-go).
 - Keep three networks apart: management (manager to BMCs), provisioning (hosts to boot servers and the callback endpoint) and production.
 
@@ -84,4 +84,4 @@ A failed machine is not retried. Delete and recreate it. See [State management](
 
 - Metrics are served on `:8443` over HTTPS with a Kubernetes bearer token. See [Metrics](metrics.md).
 - Logs are structured and carry the host and machine names.
-- Events are emitted on the `PhysicalHost`: `AdoptedProvisionedClaim`, `DeletingClaimedHost`, and `CleaningStarted`, `CleaningBooted`, `CleaningFinished`, `CleaningFailed`, `CleaningSkipped` and `CleaningRequestIgnored` (see [PhysicalHost → Disk cleaning on release](physicalhost.md#disk-cleaning-on-release)), and `OnboardingStarted`, `OnboardingBooted`, `OnboardingFinished`, `OnboardingTimedOut`, `OnboardingFailed` and `OnboardingRequestIgnored` (see [PhysicalHost → Onboarding](physicalhost.md#onboarding)). Other transitions show in conditions.
+- Events are emitted on the `PhysicalHost`: `AdoptedProvisionedClaim`, `DeletingClaimedHost`, and `CleaningStarted`, `CleaningBooted`, `CleaningFinished`, `CleaningFailed`, `CleaningSkipped` and `CleaningRequestIgnored` (see [PhysicalHost → Disk cleaning on release](physicalhost.md#disk-cleaning-on-release)), and `OnboardingStarted`, `OnboardingBooted`, `OnboardingFinished`, `OnboardingTimedOut`, `OnboardingFailed` and `OnboardingRequestIgnored`, plus `OnboardingWaiting` from v0.17.0 (see [PhysicalHost → Onboarding](physicalhost.md#onboarding)). Other transitions show in conditions.
